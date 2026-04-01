@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG系统Badcase运营闭环 — 思维导图</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+    background: #f0f4f8;
+    min-height: 100vh;
+    padding: 40px 20px 60px;
+  }
+
+  /* ── 页面标题 ── */
+  .page-title {
+    text-align: center;
+    margin-bottom: 36px;
+  }
+  .page-title h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #1a202c;
+    margin-bottom: 6px;
+  }
+  .page-title h1 a {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 2px solid #4299e1;
+    padding-bottom: 2px;
+    transition: color .2s;
+  }
+  .page-title h1 a:hover { color: #4299e1; }
+  .page-title p {
+    font-size: 13px;
+    color: #718096;
+  }
+  .page-title p a {
+    color: #4299e1;
+    text-decoration: none;
+    border-bottom: 1px solid #4299e1;
+  }
+
+  /* ── 根节点 ── */
+  .root-node {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 40px;
+  }
+  .root-box {
+    background: linear-gradient(135deg, #2b6cb0 0%, #2c7a7b 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 18px 40px;
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+    box-shadow: 0 8px 28px rgba(43,108,176,0.35);
+    max-width: 480px;
+    line-height: 1.55;
+  }
+  .root-box small {
+    display: block;
+    font-size: 12px;
+    font-weight: 400;
+    opacity: .85;
+    margin-top: 5px;
+  }
+
+  /* ── 主干网格 ── */
+  .branches {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
+    gap: 20px;
+    max-width: 1340px;
+    margin: 0 auto;
+  }
+
+  /* ── 卡片 ── */
+  .branch {
+    background: #fff;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 2px 12px rgba(0,0,0,.07);
+    transition: transform .2s, box-shadow .2s;
+  }
+  .branch:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 24px rgba(0,0,0,.13);
+  }
+  /* 颜色主题 */
+  .c1{ border-top:4px solid #f56565; }
+  .c2{ border-top:4px solid #ed8936; }
+  .c3{ border-top:4px solid #ecc94b; }
+  .c4{ border-top:4px solid #48bb78; }
+  .c5{ border-top:4px solid #38b2ac; }
+  .c6{ border-top:4px solid #4299e1; }
+  .c7{ border-top:4px solid #667eea; }
+  .c8{ border-top:4px solid #9f7aea; }
+
+  .branch-header {
+    padding: 14px 18px 10px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .branch-icon {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; flex-shrink: 0;
+  }
+  .c1 .branch-icon{ background:#fff5f5; }
+  .c2 .branch-icon{ background:#fffaf0; }
+  .c3 .branch-icon{ background:#fffff0; }
+  .c4 .branch-icon{ background:#f0fff4; }
+  .c5 .branch-icon{ background:#e6fffa; }
+  .c6 .branch-icon{ background:#ebf8ff; }
+  .c7 .branch-icon{ background:#ebf4ff; }
+  .c8 .branch-icon{ background:#faf5ff; }
+
+  .branch-title { font-size: 14px; font-weight: 700; color: #2d3748; }
+
+  .branch-body { padding: 0 18px 16px; }
+
+  /* 分组 */
+  .sub-group { margin-bottom: 12px; }
+  .sub-label {
+    font-size: 11px; font-weight: 600; color: #718096;
+    text-transform: uppercase; letter-spacing: .5px;
+    margin-bottom: 6px; padding-left: 2px;
+  }
+
+  /* 列表 */
+  .items { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+  .items li {
+    font-size: 13px; color: #4a5568;
+    background: #f7fafc; border-radius: 6px;
+    padding: 6px 10px; border-left: 3px solid #e2e8f0; line-height: 1.5;
+  }
+
+  /* 标签 */
+  .tag {
+    display: inline-block; font-size: 11px; font-weight: 600;
+    border-radius: 4px; padding: 1px 6px; margin-left: 6px; vertical-align: middle;
+  }
+  .tag-red   { background:#fff5f5; color:#e53e3e; }
+  .tag-green { background:#f0fff4; color:#276749; }
+  .tag-blue  { background:#ebf8ff; color:#2b6cb0; }
+  .tag-teal  { background:#e6fffa; color:#2c7a7b; }
+  .tag-orange{ background:#fffaf0; color:#c05621; }
+  .tag-purple{ background:#faf5ff; color:#6b46c1; }
+
+  /* 统计数字行 */
+  .stat-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .stat-box {
+    flex: 1; min-width: 80px; border-radius: 8px;
+    padding: 10px 8px; text-align: center;
+  }
+  .stat-box .num  { font-size: 20px; font-weight: 800; }
+  .stat-box .desc { font-size: 11px; color: #718096; margin-top: 2px; line-height: 1.4; }
+
+  /* 对比两列 */
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .compare-col { border-radius: 8px; padding: 10px 12px; }
+  .compare-col.bad  { background:#fff5f5; }
+  .compare-col.good { background:#f0fff4; }
+  .compare-col h4   { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+  .compare-col.bad  h4 { color:#e53e3e; }
+  .compare-col.good h4 { color:#276749; }
+  .compare-col ul   { list-style:none; display:flex; flex-direction:column; gap:4px; }
+  .compare-col ul li{ font-size:12px; color:#4a5568; padding-left:14px; position:relative; line-height:1.5; }
+  .compare-col.bad  ul li::before{ content:"✗ "; color:#e53e3e; position:absolute; left:0; }
+  .compare-col.good ul li::before{ content:"✓ "; color:#276749; position:absolute; left:0; }
+
+  /* 流程步骤 */
+  .steps { display: flex; flex-direction: column; gap: 6px; }
+  .step {
+    display: flex; align-items: flex-start; gap: 10px;
+    background: #f7fafc; border-radius: 8px; padding: 8px 12px;
+  }
+  .step-num {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: linear-gradient(135deg,#4299e1,#2b6cb0);
+    color: #fff; font-size: 11px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 1px;
+  }
+  .step-content .step-title { font-size: 13px; font-weight: 700; color: #2d3748; }
+  .step-content .step-desc  { font-size: 12px; color: #718096; margin-top: 2px; line-height: 1.45; }
+
+  /* 代码块 */
+  .code-block {
+    background: #1a202c; color: #e2e8f0;
+    border-radius: 8px; padding: 10px 14px;
+    font-family: "Fira Code", Consolas, monospace;
+    font-size: 11.5px; line-height: 1.7; margin-top: 4px; overflow-x: auto;
+  }
+  .code-block .kw  { color: #68d391; }
+  .code-block .str { color: #fbd38d; }
+  .code-block .num { color: #fc8181; font-weight: bold; }
+  .code-block .cm  { color: #718096; font-style: italic; }
+
+  /* 引用框 */
+  .quote {
+    background: linear-gradient(135deg,#ebf8ff,#e6fffa);
+    border-left: 4px solid #4299e1;
+    border-radius: 0 8px 8px 0;
+    padding: 10px 14px; margin-top: 4px;
+    font-size: 13px; color: #2d3748; line-height: 1.6; font-style: italic;
+  }
+
+  /* 宽卡（跨列） */
+  .span2 { grid-column: span 2; }
+  @media (max-width: 760px) { .span2 { grid-column: span 1; } }
+
+  /* 底部横幅 */
+  .summary-bar {
+    max-width: 1340px; margin: 28px auto 0;
+    background: linear-gradient(135deg,#2b6cb0 0%,#2c7a7b 100%);
+    border-radius: 14px; padding: 20px 28px;
+    display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
+    box-shadow: 0 4px 20px rgba(43,108,176,.28);
+  }
+  .summary-bar .icon { font-size: 28px; }
+  .summary-bar .text h3 { color:#fff; font-size:15px; font-weight:700; margin-bottom:6px; }
+  .summary-bar .text p  { color:rgba(255,255,255,.88); font-size:13px; line-height:1.7; }
+  .summary-bar .text strong { color:#fff; }
+</style>
+</head>
+<body>
+
+<!-- 标题 -->
+<div class="page-title">
+  <h1>
+    <a href="https://mp.weixin.qq.com/s/F2QU3cSO7sOW9ZPVAEkt_w" target="_blank">
+      思维导图 · RAG系统Badcase运营闭环
+    </a>
+  </h1>
+  <p>作者：吴师兄 &nbsp;|&nbsp; 知识点结构化整理 &nbsp;|&nbsp;
+    <a href="https://mp.weixin.qq.com/s/F2QU3cSO7sOW9ZPVAEkt_w" target="_blank">原文链接</a>
+  </p>
+</div>
+
+<!-- 根节点 -->
+<div class="root-node">
+  <div class="root-box">
+    🏗️ RAG系统上线后：Badcase 运营闭环
+    <small>收集 → 分类 → 修复 → 回归验证 → 灰度发布</small>
+  </div>
+</div>
+
+<!-- 主干 -->
+<div class="branches">
+
+  <!-- ① 为什么运营比开发更重要 -->
+  <div class="branch c1">
+    <div class="branch-header">
+      <div class="branch-icon">⚡</div>
+      <div class="branch-title">① 为什么上线后的运营比开发更重要？</div>
+    </div>
+    <div class="branch-body">
+      <div class="sub-group">
+        <div class="sub-label">核心认知</div>
+        <div class="quote">"开发RAG系统是一道题，运营RAG系统才是真正的考卷。"</div>
+      </div>
+      <div class="sub-group">
+        <div class="sub-label">三大上线后的真实挑战</div>
+        <ul class="items">
+          <li>📊 <strong>真实问题分布偏移</strong>——用户用口语，测试集是书面语；上线前76%准确率，上线后即暴露盲区</li>
+          <li>⚖️ <strong>合规风险</strong>——错误赔付金额答案被截图，可能引发法律纠纷，法务部门介入</li>
+          <li>📅 <strong>知识库自然衰老</strong>——保险条款更新，没有持续检测机制就会输出过期答案</li>
+        </ul>
+      </div>
+      <div class="sub-group">
+        <div class="sub-label">结论</div>
+        <ul class="items">
+          <li>没有运营闭环的RAG系统，质量只会随时间<strong>退化</strong></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② Badcase四分类 -->
+  <div class="branch c2">
+    <div class="branch-header">
+      <div class="branch-icon">🗂️</div>
+      <div class="branch-title">② Badcase 四种分类框架</div>
+    </div>
+    <div class="branch-body">
+      <div class="sub-group">
+        <div class="sub-label">原则：先分类，再修复——不同类型修复方向完全不同</div>
+      </div>
+      <div class="stat-row">
+        <div class="stat-box" style="background:#fff5f5;">
+          <div class="num" style="color:#e53e3e;">40%</div>
+          <div class="desc">检索失败型</div>
+        </div>
+        <div class="stat-box" style="background:#fffaf0;">
+          <div class="num" style="color:#dd6b20;">25%</div>
+          <div class="desc">幻觉生成型</div>
+        </div>
+        <div class="stat-box" style="background:#fffff0;">
+          <div class="num" style="color:#b7791f;">20%</div>
+          <div class="desc">路由错误型</div>
+        </div>
+        <div class="stat-box" style="background:#f0fff4;">
+          <div class="num" style="color:#276749;">15%</div>
+          <div class="desc">知识缺失型</div>
+        </div>
+      </div>
+      <div class="sub-group" style="margin-top:12px;">
+        <ul class="items">
+          <li>
+            <span class="tag tag-red">A 检索失败</span> 知识库有答案但未检索到<br>
+            <span style="font-size:12px;color:#718096;">→ 优化Chunk切割 + 混合召回（向量+BM25）</span>
+          </li>
+          <li>
+            <span class="tag tag-orange">B 幻觉生成</span> 检索正确但LLM输出错误<br>
+            <span style="font-size:12px;color:#718096;">→ 加强Prompt忠实度约束 + 引用校验</span>
+          </li>
+          <li>
+            <span class="tag tag-teal">C 路由错误</span> 问题被分配到错误处理路径<br>
+            <span style="font-size:12px;color:#718096;">→ 补充路由分类器训练数据，重新微调</span>
+          </li>
+          <li>
+            <span class="tag tag-green">D 知识缺失</span> 知识库确实没有该信息<br>
+            <span style="font-size:12px;color:#718096;">→ 推动知识运营团队补充文档入库</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 三路收集渠道 -->
+  <div class="branch c3">
+    <div class="branch-header">
+      <div class="branch-icon">📥</div>
+      <div class="branch-title">③ 三路 Badcase 收集渠道</div>
+    </div>
+    <div class="branch-body">
+      <ul class="items">
+        <li>
+          👍 <strong>用户反馈按钮</strong> <span class="tag tag-blue">主动信号</span><br>
+          <span style="font-size:12px;color:#718096;">每条回答下设差评按钮，点击自动进入候选队列；需过滤"答案对但用户不满意"的误踩</span>
+        </li>
+        <li>
+          📞 <strong>客服工单对接</strong> <span class="tag tag-orange">高价值信号</span><br>
+          <span style="font-size:12px;color:#718096;">客服标记"AI回答问题"时自动抓取对话记录；能捞到不爱点按钮但会打电话的用户，风险最高的case往往来自这里</span>
+        </li>
+        <li>
+          🤖 <strong>自动质量检测</strong> <span class="tag tag-green">被动信号·覆盖最广</span><br>
+          <span style="font-size:12px;color:#718096;">对每条对话自动评分，低于阈值自动标记疑似Badcase</span>
+        </li>
+      </ul>
+      <div class="sub-group" style="margin-top:12px;">
+        <div class="sub-label">自动质量评分三个维度</div>
+        <ul class="items">
+          <li>🔎 <strong>检索相关性</strong>——问题与Top5文档语义相似度 &lt; 0.6 → 疑似</li>
+          <li>🎯 <strong>答案忠实度</strong>——LLM评判答案能否从文档找到依据 &lt; 0.7 → 疑似</li>
+          <li>🔢 <strong>关键信息完整性</strong>——问含数字但答无数字（如赔付比例）→ 疑似</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ④ 自动分类脚本 -->
+  <div class="branch c4">
+    <div class="branch-header">
+      <div class="branch-icon">⚙️</div>
+      <div class="branch-title">④ 自动分类脚本（LLM辅助）</div>
+    </div>
+    <div class="branch-body">
+      <div class="sub-group">
+        <div class="sub-label">核心思路</div>
+        <ul class="items">
+          <li>将 <strong>用户问题 + Top3检索文档 + 系统回答</strong> 一起喂给LLM做推理分类</li>
+          <li>自动分类准确率约 <strong>80%</strong>；置信度低的（约15%）单独标记人工复核</li>
+          <li>高风险case（涉及赔付金额/条款）强制人工复核</li>
+        </ul>
+      </div>
+      <div class="sub-group">
+        <div class="sub-label">LLM分类判断逻辑</div>
+        <div class="code-block">
+<span class="cm"># 判断顺序：</span>
+<span class="kw">if</span> 文档里没有答案:
+    → <span class="num">D</span> 知识缺失
+<span class="kw">elif</span> 答案与文档不一致:
+    → <span class="num">B</span> 幻觉生成
+<span class="kw">elif</span> 问题类型路由出错:
+    → <span class="num">C</span> 路由错误
+<span class="kw">else</span>:
+    → <span class="num">A</span> 检索失败
+        </div>
+      </div>
+      <div class="sub-group">
+        <div class="sub-label">输出格式</div>
+        <div class="code-block">
+{
+  <span class="str">"type"</span>: <span class="str">"A/B/C/D"</span>,
+  <span class="str">"reason"</span>: <span class="str">"具体原因"</span>,
+  <span class="str">"fix_direction"</span>: <span class="str">"修复建议"</span>
+}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑤ 运营闭环六步 -->
+  <div class="branch c5 span2">
+    <div class="branch-header">
+      <div class="branch-icon">🔄</div>
+      <div class="branch-title">⑤ Badcase 运营闭环 — 六步迭代流程</div>
+    </div>
+    <div class="branch-body">
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-content">
+            <div class="step-title">📥 收集</div>
+            <div class="step-desc">三路渠道每天定时汇总到Badcase数据库，字段：对话ID、用户问题、检索文档、系统回答、来源渠道、收集时间</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-content">
+            <div class="step-title">🗂️ 自动分类</div>
+            <div class="step-desc">每天新进Badcase跑分类脚本，产出四分类标签和修复建议；高风险case（赔付金额/条款）人工复核</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-content">
+            <div class="step-title">📋 按类型分配处理</div>
+            <div class="step-desc">检索失败→检索工程师 | 幻觉生成→Prompt工程师 | 路由错误→分类模型负责人 | 知识缺失→知识运营团队；各团队维护独立todo队列，每周同步进度</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-content">
+            <div class="step-title">✅ 修复验证（原案例验证）</div>
+            <div class="step-desc">每次修复提交前，必须在触发该Badcase的原始用例上验证通过——强制要求，不允许跳过</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">5</div>
+          <div class="step-content">
+            <div class="step-title">🔁 回归测试（全量测试集）<span class="tag tag-red" style="font-size:11px;">最易被忽视</span></div>
+            <div class="step-desc">修复后在全量测试集跑回归，确认三核心指标未退化超过2%：recall@5 / faithfulness / answer_accuracy；定位"原来对、现在错"的退化case与修复团队对齐</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">6</div>
+          <div class="step-content">
+            <div class="step-title">🚀 灰度发布（10%→全量）</div>
+            <div class="step-desc">先发布给10%用户，观察一周：差评率 / 客服工单新模式 / 自动评分分布；无异常再扩展全量</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑥ 回归测试细节 -->
+  <div class="branch c6">
+    <div class="branch-header">
+      <div class="branch-icon">🧪</div>
+      <div class="branch-title">⑥ 回归测试设计细节</div>
+    </div>
+    <div class="branch-body">
+      <div class="sub-group">
+        <div class="sub-label">三个核心指标 + 容差</div>
+        <ul class="items">
+          <li>📌 <strong>recall@5</strong>——下降 &gt; 2% 说明检索能力退化</li>
+          <li>📌 <strong>faithfulness</strong>——下降 &gt; 2% 说明幻觉风险上升</li>
+          <li>📌 <strong>answer_accuracy</strong>——下降 &gt; 2% 说明整体质量退化</li>
+        </ul>
+      </div>
+      <div class="sub-group">
+        <div class="sub-label">2% 容差设计原因</div>
+        <ul class="items">
+          <li>测试集存在抽样误差，小幅波动非真实退化</li>
+          <li>根据测试集规模估算置信区间（实际可调整）</li>
+        </ul>
+      </div>
+      <div class="sub-group">
+        <div class="sub-label">find_regressions 函数</div>
+        <ul class="items">
+          <li>不只输出总体分数，还定位"原来对、现在错"的具体case</li>
+          <li>与修复团队对齐：是修复方向出错？还是case本身有模糊性？</li>
+        </ul>
+      </div>
+      <div class="sub-group">
+        <div class="sub-label">避免的陷阱</div>
+        <ul class="items">
+          <li>修复后直接全量上线（无回归） → "改了这个、坏了那个"的循环</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑦ 上线6个月数据 -->
+  <div class="branch c7">
+    <div class="branch-header">
+      <div class="branch-icon">📈</div>
+      <div class="branch-title">⑦ 上线6个月实战数据（金融保险场景）</div>
+    </div>
+    <div class="branch-body">
+      <div class="sub-group">
+        <div class="sub-label">关键成果</div>
+        <div class="stat-row">
+          <div class="stat-box" style="background:#ebf8ff;">
+            <div class="num" style="color:#2b6cb0;">76%→89%</div>
+            <div class="desc">答案准确率提升</div>
+          </div>
+          <div class="stat-box" style="background:#f0fff4;">
+            <div class="num" style="color:#276749;">50→15条/周</div>
+            <div class="desc">新增Badcase下降</div>
+          </div>
+          <div class="stat-box" style="background:#faf5ff;">
+            <div class="num" style="color:#6b46c1;">200→350条</div>
+            <div class="desc">测试集规模扩充</div>
+          </div>
+        </div>
+      </div>
+      <div class="sub-group" style="margin-top:10px;">
+        <div class="sub-label">各月阶段里程碑</div>
+        <ul class="items">
+          <li><strong>第1月</strong>：仅用户反馈按钮，人工处理，无回归测试，"改一个坏一个"</li>
+          <li><strong>第2月</strong>：建立自动分类 + 客服工单 + 回归测试，处理历史积压</li>
+          <li><strong>第3月</strong>：第三路自动检测上线，三路齐备，每周新增降至15条</li>
+          <li><strong>第6月</strong>：准确率89%，测试集中150条来自真实Badcase（质量更高）</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ⑧ 面试答题框架 -->
+  <div class="branch c8">
+    <div class="branch-header">
+      <div class="branch-icon">💼</div>
+      <div class="branch-title">⑧ 面试答题框架（四个层次）</div>
+    </div>
+    <div class="branch-body">
+      <div class="compare">
+        <div class="compare-col bad">
+          <h4>❌ 只会这样答</h4>
+          <ul>
+            <li>收集了用户反馈</li>
+            <li>人工看一遍</li>
+            <li>直接修复上线</li>
+            <li>没有回归测试</li>
+          </ul>
+        </div>
+        <div class="compare-col good">
+          <h4>✅ 工程级答法</h4>
+          <ul>
+            <li>三路收集机制</li>
+            <li>四分类框架</li>
+            <li>全量回归验证</li>
+            <li>灰度发布+数据</li>
+          </ul>
+        </div>
+      </div>
+      <div class="sub-group" style="margin-top:12px;">
+        <div class="sub-label">标准答题模板（覆盖四层次）</div>
+        <div class="quote">
+          我们建立了<strong>三路Badcase收集渠道</strong>（用户反馈、客服工单、自动检测），用<strong>四分类框架</strong>（检索失败、幻觉生成、路由错误、知识缺失）分类，按类型分配对应团队处理。每次修复先在原Badcase上验证，再跑<strong>全量回归测试</strong>，确认三个核心指标未退化超过2%，最后通过<strong>10%灰度发布</strong>上线。6个月把准确率从76%提升到89%。
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 底部总结 -->
+<div class="summary-bar">
+  <div class="icon">🏆</div>
+  <div class="text">
+    <h3>核心结论</h3>
+    <p>
+      RAG系统的核心竞争力不在于上线那一刻的效果，而在于<strong>上线之后持续迭代的能力</strong>。<br>
+      三件事缺一不可：<strong>稳定的Badcase收集机制</strong>（三路渠道）· <strong>科学的分类框架</strong>（四分类对应四种修复路径）· <strong>严格的回归测试</strong>（防止改好一个、破坏一片）。<br>
+      真正形成运营闭环后，Badcase本身会变成<strong>最宝贵的资产</strong>——来自真实用户，补充进测试集后系统评估质量也持续提升。
+    </p>
+  </div>
+</div>
+
+</body>
+</html>

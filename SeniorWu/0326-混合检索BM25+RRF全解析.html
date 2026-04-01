@@ -1,0 +1,1097 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>混合检索 BM25+RRF 全解析</title>
+<style>
+:root[data-theme="dark"] {
+  --bg:#0f172a;--bg-card:#1e293b;--bg-code:#0d1117;--bg-sidebar:#111827;
+  --text:#e2e8f0;--text-muted:#94a3b8;--text-heading:#f8fafc;
+  --border:#334155;--hover:#2d3a4f;--nav-bg:rgba(15,23,42,0.95);
+  --accent:#38bdf8;--accent2:#818cf8;--accent3:#34d399;--accent4:#fb923c;--accent5:#f472b6;
+  --hero-grad:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#0f172a 100%);
+  --sidebar-active:rgba(56,189,248,0.15);--tag-bg:rgba(56,189,248,0.1);--tag-border:rgba(56,189,248,0.25);
+  --code-key:#ff7b72;--code-fn:#d2a8ff;--code-str:#a5d6ff;--code-cm:#8b949e;--code-num:#79c0ff;
+}
+:root[data-theme="light"] {
+  --bg:#f8fafc;--bg-card:#ffffff;--bg-code:#f1f5f9;--bg-sidebar:#f1f5f9;
+  --text:#1e293b;--text-muted:#64748b;--text-heading:#0f172a;
+  --border:#e2e8f0;--hover:#f1f5f9;--nav-bg:rgba(248,250,252,0.97);
+  --accent:#0284c7;--accent2:#6d28d9;--accent3:#059669;--accent4:#ea580c;--accent5:#db2777;
+  --hero-grad:linear-gradient(135deg,#f0f9ff 0%,#e0e7ff 50%,#f0f9ff 100%);
+  --sidebar-active:rgba(2,132,199,0.1);--tag-bg:rgba(2,132,199,0.08);--tag-border:rgba(2,132,199,0.2);
+  --code-key:#b91c1c;--code-fn:#6d28d9;--code-str:#047857;--code-cm:#6b7280;--code-num:#0369a1;
+}
+:root[data-theme="auto"] {
+  --bg:#fafafa;--bg-card:#ffffff;--bg-code:#f4f4f5;--bg-sidebar:#f4f4f5;
+  --text:#18181b;--text-muted:#71717a;--text-heading:#09090b;
+  --border:#e4e4e7;--hover:#f4f4f5;--nav-bg:rgba(250,250,250,0.97);
+  --accent:#3b82f6;--accent2:#8b5cf6;--accent3:#10b981;--accent4:#f59e0b;--accent5:#ec4899;
+  --hero-grad:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 50%,#eff6ff 100%);
+  --sidebar-active:rgba(59,130,246,0.1);--tag-bg:rgba(59,130,246,0.08);--tag-border:rgba(59,130,246,0.2);
+  --code-key:#dc2626;--code-fn:#7c3aed;--code-str:#065f46;--code-cm:#6b7280;--code-num:#1d4ed8;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);line-height:1.7;scroll-behavior:smooth;transition:background .3s,color .3s;}
+a{color:var(--accent);text-decoration:none;}a:hover{opacity:.8;}
+code{font-family:'Fira Code','JetBrains Mono','Consolas',monospace;font-size:.85em;background:var(--bg-code);padding:1px 6px;border-radius:4px;border:1px solid var(--border);}
+
+.hero{text-align:center;padding:52px 20px 36px;background:var(--hero-grad);border-bottom:1px solid var(--border);}
+.hero h1{font-size:2.4em;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;font-weight:800;}
+.hero p{color:var(--text-muted);font-size:1.02em;max-width:700px;margin:0 auto 18px;}
+.hero-badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;}
+.badge{padding:4px 14px;border-radius:20px;font-size:.82em;border:1px solid var(--border);color:var(--text-muted);background:var(--bg-card);}
+.theme-btns{display:flex;gap:6px;justify-content:center;}
+.theme-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.82em;cursor:pointer;transition:all .2s;}
+.theme-btn.active,.theme-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.topnav-wrapper{position:sticky;top:0;z-index:200;background:var(--nav-bg);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:8px 12px;}
+.topnav-inner{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.topnav-label{font-size:.78em;color:var(--text-muted);font-weight:600;margin-right:4px;white-space:nowrap;}
+.nav-btn{padding:4px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.79em;cursor:pointer;white-space:nowrap;transition:all .2s;}
+.nav-btn:hover,.nav-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.layout{display:flex;max-width:1400px;margin:0 auto;}
+.sidebar{width:230px;flex-shrink:0;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto;border-right:1px solid var(--border);background:var(--bg-sidebar);padding:16px 0;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sidebar::-webkit-scrollbar{width:4px;}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.sidebar-title{font-size:.72em;font-weight:700;color:var(--text-muted);padding:0 16px 8px;text-transform:uppercase;letter-spacing:.06em;}
+.sidebar-item{display:block;padding:7px 16px;font-size:.83em;color:var(--text-muted);border-left:2px solid transparent;transition:all .18s;cursor:pointer;}
+.sidebar-item:hover{background:var(--hover);color:var(--text);}
+.sidebar-item.active{color:var(--accent);background:var(--sidebar-active);border-left-color:var(--accent);font-weight:600;}
+.sidebar-sub{padding-left:28px;font-size:.78em;}
+
+.main{flex:1;min-width:0;padding:0 0 60px;}
+.section{padding:36px 32px;border-bottom:1px solid var(--border);}
+.section:last-child{border-bottom:none;}
+.section[id]{scroll-margin-top:100px;}
+
+.sec-header{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;}
+.ch-num{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.1em;font-weight:700;flex-shrink:0;}
+.sec-titles{flex:1;}
+.sec-titles h2{font-size:1.4em;color:var(--text-heading);}
+.sec-titles .sub{font-size:.82em;color:var(--text-muted);margin-top:4px;}
+.sec-desc{color:var(--text-muted);font-size:.93em;margin-bottom:18px;line-height:1.7;}
+
+.kp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-bottom:18px;}
+.kp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;transition:border-color .2s,box-shadow .2s;}
+.kp-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.1);}
+.kp-card h4{font-size:.95em;margin-bottom:8px;color:var(--accent);}
+.kp-card p{font-size:.86em;color:var(--text-muted);line-height:1.7;}
+.kp-card ul{font-size:.85em;color:var(--text-muted);margin-left:14px;line-height:1.85;}
+
+.code-block{background:var(--bg-code);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:12px 0;}
+.code-header{padding:8px 16px;background:var(--bg-card);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:.78em;color:var(--text-muted);}
+.code-lang{background:var(--accent);color:#fff;padding:2px 8px;border-radius:4px;font-size:.85em;font-weight:600;}
+.code-block pre{padding:16px;overflow-x:auto;font-family:'Fira Code','JetBrains Mono',monospace;font-size:.84em;line-height:1.75;}
+.kw{color:var(--code-key);font-weight:600;}.fn{color:var(--code-fn);}.str{color:var(--code-str);}.cm{color:var(--code-cm);font-style:italic;}.num{color:var(--code-num);}
+
+.flow-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:22px;margin:14px 0;}
+.flow-title{font-weight:700;color:var(--accent);margin-bottom:16px;font-size:.95em;}
+.flow-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;}
+.flow-box{padding:10px 18px;border-radius:8px;font-size:.84em;font-weight:600;text-align:center;border:1px solid;white-space:nowrap;}
+.flow-arrow{color:var(--text-muted);font-size:1.1em;}
+.flow-group{border:2px dashed;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;}
+
+.tip{padding:14px 18px;border-radius:10px;margin:12px 0;border:1px solid;font-size:.88em;line-height:1.7;}
+.tip-info{background:var(--sidebar-active);border-color:var(--accent);}
+.tip-warn{background:rgba(251,146,60,.08);border-color:var(--accent4);color:var(--text-muted);}
+.tip-success{background:rgba(52,211,153,.08);border-color:var(--accent3);color:var(--text-muted);}
+
+.accordion{border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden;}
+.acc-header{padding:13px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:var(--bg-card);font-size:.92em;font-weight:600;color:var(--text-heading);transition:background .2s;user-select:none;}
+.acc-header:hover{background:var(--hover);}
+.acc-arrow{font-size:.7em;transition:transform .25s;color:var(--text-muted);}
+.acc-body{display:none;padding:16px 18px;background:var(--bg);border-top:1px solid var(--border);font-size:.88em;color:var(--text-muted);line-height:1.75;}
+.acc-body.open{display:block;}
+.acc-arrow.open{transform:rotate(90deg);}
+
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
+.tag{padding:3px 10px;border-radius:20px;font-size:.77em;background:var(--tag-bg);border:1px solid var(--tag-border);color:var(--accent);}
+
+.table-wrap{overflow-x:auto;margin:12px 0;}
+table{width:100%;border-collapse:collapse;font-size:.87em;}
+th{background:var(--bg-card);color:var(--text-heading);font-weight:700;padding:11px 14px;border:1px solid var(--border);text-align:left;}
+td{padding:9px 14px;border:1px solid var(--border);color:var(--text-muted);vertical-align:top;line-height:1.6;}
+tr:hover td{background:var(--hover);}
+.good{color:#34d399;font-weight:600;}.bad{color:#f87171;font-weight:600;}.best{background:rgba(52,211,153,.07);}
+th.best-col{background:rgba(52,211,153,.15);color:var(--accent3);}
+
+/* metric cards */
+.metric-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px;margin:14px 0;}
+.metric-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;text-align:center;}
+.metric-label{font-size:.8em;color:var(--text-muted);margin-bottom:6px;}
+.metric-before{font-size:1.5em;font-weight:700;color:#f87171;}
+.metric-after{font-size:1.5em;font-weight:700;color:#34d399;}
+.metric-arrow{font-size:1.2em;color:var(--accent);margin:4px 0;}
+.metric-delta{font-size:.82em;color:var(--accent3);font-weight:600;}
+
+/* formula box */
+.formula-box{background:var(--bg-card);border:1px solid var(--accent2);border-radius:12px;padding:20px;margin:14px 0;text-align:center;}
+.formula-text{font-family:'Fira Code',monospace;font-size:1.05em;color:var(--accent2);font-weight:600;margin-bottom:12px;}
+.formula-note{font-size:.84em;color:var(--text-muted);line-height:1.75;}
+
+/* k-value table */
+.k-table{background:var(--bg-card);border-radius:12px;padding:18px;border:1px solid var(--border);margin:12px 0;}
+.k-table-title{font-weight:700;color:var(--accent);margin-bottom:12px;font-size:.92em;}
+
+/* interview */
+.interview-box{background:var(--bg-card);border:2px solid var(--accent2);border-radius:14px;padding:22px;margin:16px 0;}
+.interview-step{border-left:3px solid;padding-left:16px;margin-bottom:16px;}
+
+@media(max-width:900px){.sidebar{display:none;}.section{padding:28px 18px;}.hero h1{font-size:1.85em;}}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>混合检索 BM25 + RRF 全解析</h1>
+  <p>从纯向量检索的短板到 RRF 融合的数学本质，搞清楚 k=60 从哪来、权重怎么定，面试官追问不再卡壳</p>
+  <div class="hero-badges">
+    <span class="badge">🔍 BM25 原理</span>
+    <span class="badge">🧠 向量检索</span>
+    <span class="badge">🔗 RRF 融合</span>
+    <span class="badge">⚖️ 权重调优</span>
+    <span class="badge">📊 效果对比</span>
+    <span class="badge">🎤 面试答法</span>
+    <span class="badge"><a href="https://mp.weixin.qq.com/s/GulwkDDSpbD3PBHc704afQ" target="_blank" style="color:inherit">📖 原文链接</a></span>
+  </div>
+  <div class="theme-btns">
+    <button class="theme-btn active" onclick="setTheme('dark')">🌙 深色</button>
+    <button class="theme-btn" onclick="setTheme('light')">☀️ 浅色</button>
+    <button class="theme-btn" onclick="setTheme('auto')">🎨 混搭</button>
+  </div>
+</div>
+
+<div class="topnav-wrapper">
+  <div class="topnav-inner">
+    <span class="topnav-label">章节：</span>
+    <button class="nav-btn" onclick="goto('overview')">🗺️ 全览</button>
+    <button class="nav-btn" onclick="goto('why')">❓ 为什么不够用</button>
+    <button class="nav-btn" onclick="goto('bm25')">📐 BM25 原理</button>
+    <button class="nav-btn" onclick="goto('vector')">🧠 向量检索</button>
+    <button class="nav-btn" onclick="goto('rrf')">🔗 RRF 算法</button>
+    <button class="nav-btn" onclick="goto('weight')">⚖️ 权重调优</button>
+    <button class="nav-btn" onclick="goto('perf')">📊 实战效果</button>
+    <button class="nav-btn" onclick="goto('impl')">💻 完整实现</button>
+    <button class="nav-btn" onclick="goto('interview')">🎤 面试答法</button>
+    <button class="nav-btn" onclick="goto('pitfalls')">🔧 踩坑经验</button>
+    <button class="nav-btn" onclick="goto('summary')">📌 总结</button>
+  </div>
+</div>
+
+<div class="layout">
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-title">目录导航</div>
+  <a class="sidebar-item" onclick="goto('overview')">🗺️ 思维导图全览</a>
+  <a class="sidebar-item" onclick="goto('why')">❓ 纯向量检索为何不够</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">精确词召回短板</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">三路能力对比</a>
+  <a class="sidebar-item" onclick="goto('bm25')">📐 BM25 原理</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('bm25')">IDF / 词频饱和 / 长度归一化</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('bm25')">rank_bm25 实现</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('bm25')">ES 配置</a>
+  <a class="sidebar-item" onclick="goto('vector')">🧠 向量检索</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('vector')">Embedding 模型选型</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('vector')">HNSW vs IVF+PQ</a>
+  <a class="sidebar-item" onclick="goto('rrf')">🔗 RRF 融合算法</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('rrf')">k=60 的来源</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('rrf')">vs 加权求和</a>
+  <a class="sidebar-item" onclick="goto('weight')">⚖️ 权重调优</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('weight')">加权 RRF</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('weight')">网格搜索 alpha</a>
+  <a class="sidebar-item" onclick="goto('perf')">📊 实战效果</a>
+  <a class="sidebar-item" onclick="goto('impl')">💻 完整实现</a>
+  <a class="sidebar-item" onclick="goto('interview')">🎤 面试答题框架</a>
+  <a class="sidebar-item" onclick="goto('pitfalls')">🔧 踩坑经验</a>
+  <a class="sidebar-item" onclick="goto('summary')">📌 核心结论</a>
+</nav>
+
+<main class="main">
+
+<!-- ===== OVERVIEW ===== -->
+<div class="section" id="overview">
+  <h2 style="color:var(--accent);margin-bottom:18px;font-size:1.3em;">🗺️ 知识全览思维导图</h2>
+
+  <div class="flow-wrap">
+    <div class="flow-title">混合检索体系知识地图</div>
+    <svg viewBox="0 0 760 340" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,sans-serif" style="display:block;max-width:760px;margin:0 auto;">
+      <ellipse cx="380" cy="170" rx="80" ry="38" fill="none" stroke="#38bdf8" stroke-width="2"/>
+      <text x="380" y="165" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="700">混合检索</text>
+      <text x="380" y="183" text-anchor="middle" fill="#7dd3fc" font-size="10">BM25 + Vector + RRF</text>
+      <line x1="303" y1="158" x2="170" y2="80" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="302" y1="172" x2="118" y2="172" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="303" y1="185" x2="170" y2="260" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="457" y1="158" x2="590" y2="80" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="460" y1="172" x2="642" y2="172" stroke="#f472b6" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="457" y1="185" x2="590" y2="260" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="380" y1="132" x2="380" y2="36" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <rect x="70" y="54" rx="8" ry="8" width="104" height="52" fill="none" stroke="#f87171" stroke-width="1.5"/>
+      <text x="122" y="74" text-anchor="middle" fill="#f87171" font-size="11" font-weight="600">📐 BM25 原理</text>
+      <text x="122" y="90" text-anchor="middle" fill="#f87171" font-size="9.5">IDF·词频饱和</text>
+      <text x="122" y="102" text-anchor="middle" fill="#f87171" font-size="9.5">k1=1.5 b=0.75</text>
+      <rect x="18" y="148" rx="8" ry="8" width="104" height="52" fill="none" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="70" y="168" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="600">🧠 向量检索</text>
+      <text x="70" y="184" text-anchor="middle" fill="#a5b4fc" font-size="9.5">BGE-large-zh</text>
+      <text x="70" y="196" text-anchor="middle" fill="#a5b4fc" font-size="9.5">HNSW索引</text>
+      <rect x="70" y="238" rx="8" ry="8" width="104" height="52" fill="none" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="122" y="258" text-anchor="middle" fill="#fdba74" font-size="11" font-weight="600">⚖️ 权重调优</text>
+      <text x="122" y="274" text-anchor="middle" fill="#fdba74" font-size="9.5">加权RRF</text>
+      <text x="122" y="286" text-anchor="middle" fill="#fdba74" font-size="9.5">网格搜索 alpha</text>
+      <rect x="586" y="54" rx="8" ry="8" width="108" height="52" fill="none" stroke="#34d399" stroke-width="1.5"/>
+      <text x="640" y="74" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">🔗 RRF 算法</text>
+      <text x="640" y="90" text-anchor="middle" fill="#6ee7b7" font-size="9.5">1/(k+rank)</text>
+      <text x="640" y="102" text-anchor="middle" fill="#6ee7b7" font-size="9.5">k=60 论文来源</text>
+      <rect x="638" y="148" rx="8" ry="8" width="108" height="52" fill="none" stroke="#f472b6" stroke-width="1.5"/>
+      <text x="692" y="168" text-anchor="middle" fill="#f9a8d4" font-size="11" font-weight="600">📊 实战效果</text>
+      <text x="692" y="184" text-anchor="middle" fill="#f9a8d4" font-size="9.5">Recall@5: 0.72→0.89</text>
+      <text x="692" y="196" text-anchor="middle" fill="#f9a8d4" font-size="9.5">提升 17%</text>
+      <rect x="586" y="238" rx="8" ry="8" width="108" height="52" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="640" y="258" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">🔧 工程细节</text>
+      <text x="640" y="274" text-anchor="middle" fill="#7dd3fc" font-size="9.5">中文分词/候选集</text>
+      <text x="640" y="286" text-anchor="middle" fill="#7dd3fc" font-size="9.5">BGE前缀/延迟</text>
+      <rect x="306" y="8" rx="8" ry="8" width="148" height="44" fill="none" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="380" y="26" text-anchor="middle" fill="#fdba74" font-size="11" font-weight="600">🎤 面试答题框架</text>
+      <text x="380" y="42" text-anchor="middle" fill="#fdba74" font-size="9.5">背景→方案→实现→效果 4步法</text>
+    </svg>
+  </div>
+
+  <div class="flow-wrap" style="margin-top:16px;">
+    <div class="flow-title">🔄 混合检索 RRF 融合完整流程</div>
+    <div class="flow-row" style="align-items:flex-start;">
+      <div class="flow-box" style="background:rgba(56,189,248,.12);border-color:#38bdf8;color:#38bdf8;">用户查询<br><span style="font-size:.8em;font-weight:400;">原始问题输入</span></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-group" style="border-color:#818cf8;">
+        <div style="color:#a5b4fc;font-size:.78em;font-weight:700;text-align:center;margin-bottom:4px;">双路检索</div>
+        <div class="flow-box" style="background:rgba(129,140,248,.12);border-color:#818cf8;color:#818cf8;">BM25 关键词检索<br><span style="font-size:.78em;font-weight:400;">Top20</span></div>
+        <div class="flow-box" style="background:rgba(129,140,248,.12);border-color:#818cf8;color:#818cf8;">向量语义检索<br><span style="font-size:.78em;font-weight:400;">Top20</span></div>
+      </div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(251,146,60,.12);border-color:#fb923c;color:#fb923c;">RRF 融合<br><span style="font-size:.8em;font-weight:400;">score=1/(k+rank)<br>k=60</span></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(52,211,153,.12);border-color:#34d399;color:#34d399;">重排结果<br><span style="font-size:.8em;font-weight:400;">按融合分数排序</span></div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-box" style="background:rgba(244,114,182,.12);border-color:#f472b6;color:#f472b6;">返回 Top5<br><span style="font-size:.8em;font-weight:400;">送入 LLM 生成答案</span></div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">BM25</span><span class="tag">向量检索</span><span class="tag">RRF</span><span class="tag">混合检索</span><span class="tag">RAG</span><span class="tag">Recall@5</span></div>
+</div>
+
+<!-- ===== WHY ===== -->
+<div class="section" id="why">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(239,68,68,.15);color:#f87171;">❓</div>
+    <div class="sec-titles">
+      <h2>纯向量检索为什么不够用</h2>
+      <div class="sub">向量检索的语义优势与精确词匹配的天然短板</div>
+    </div>
+  </div>
+  <p class="sec-desc">项目背景：金融保险公司，5000份保险合同和理赔文档，用户查询中大量包含专有名词和精确词。向量检索擅长语义，BM25擅长精确匹配，两者各有胜场。</p>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>🔍 向量检索的盲区</h4>
+      <ul>
+        <li>「平安健康险2023版」被编码为语义向量</li>
+        <li>语义空间里「等待期」≈「观察期」≈「免责期」</li>
+        <li>结果：召回语义相似但产品不匹配的文档</li>
+        <li>含专有术语的查询 Recall@5 仅 <strong style="color:#f87171;">0.48</strong></li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>✅ BM25 的天然优势</h4>
+      <ul>
+        <li>基于词频统计，精确字符串匹配</li>
+        <li>「平安健康险2023版」精确出现 → 高分</li>
+        <li>对长尾稀疏查询（专有名词）效果远优于向量</li>
+        <li>含专有术语的查询 Recall@5 达到 <strong style="color:#34d399;">0.71</strong></li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>🔄 BM25 的短板</h4>
+      <ul>
+        <li>「发生事故后要怎么报案」—— 语义模糊</li>
+        <li>用户可能说「出险」也可能说「理赔申请」</li>
+        <li>BM25 无法理解同义词和上下文</li>
+        <li>语义查询 Recall@5 仅 <strong style="color:#f87171;">0.54</strong>，向量检索达 <strong style="color:#34d399;">0.79</strong></li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>🎯 结论：两者互补</h4>
+      <ul>
+        <li>精确词 / 产品名 → BM25 更强</li>
+        <li>语义模糊 / 措辞多样 → 向量检索更强</li>
+        <li>混合检索 = 取长补短，覆盖所有查询类型</li>
+        <li>RRF 融合后整体 Recall@5 达到 <strong style="color:#34d399;">0.89</strong></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>检索方式</th>
+          <th>BM25 关键词检索</th>
+          <th>向量语义检索</th>
+          <th class="best-col">混合检索 RRF</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>适合场景</strong></td>
+          <td>精确匹配要求高，查询词明确（如电商SKU搜索）</td>
+          <td>用户意图模糊，需理解上下文和潜在含义（如问答、推荐）</td>
+          <td class="best">两者兼顾，需同时满足精确度和语义相关性（如智能客服、知识库）</td>
+        </tr>
+        <tr>
+          <td><strong>精确词匹配</strong></td>
+          <td><span class="good">✅ 擅长</span>，基于词频和逆文档频率，对特定词汇高度敏感</td>
+          <td><span class="bad">❌ 不擅长</span>，可能忽略具体词汇，导致精确匹配结果不佳</td>
+          <td class="best"><span class="good">✅ 兼顾</span>，结合BM25的精确性，确保关键词被匹配</td>
+        </tr>
+        <tr>
+          <td><strong>语义理解</strong></td>
+          <td><span class="bad">❌ 不擅长</span>，无法理解词语含义、同义词或上下文关系</td>
+          <td><span class="good">✅ 擅长</span>，通过嵌入向量捕捉深层语义和概念关联</td>
+          <td class="best"><span class="good">✅ 兼顾</span>，利用向量检索提升对复杂意图和语义的理解能力</td>
+        </tr>
+        <tr>
+          <td><strong>召回率 Recall@5</strong></td>
+          <td>中等（精确查询下较高，但容易漏掉语义相关项）</td>
+          <td>较高（能召回更多语义相关结果，但可能包含不精确项）</td>
+          <td class="best">最高（通过RRF融合两者优势，显著提升前几名结果的全面性）</td>
+        </tr>
+        <tr>
+          <td><strong>典型失效场景</strong></td>
+          <td>查询词存在同义词、拼写错误或用户意图表达不当</td>
+          <td>查询包含专业术语、特定ID或需要字面精确匹配时失效</td>
+          <td class="best">极少失效，但在某些极端情况下可能受权重配置不当影响</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="tags"><span class="tag">向量检索短板</span><span class="tag">BM25 优势</span><span class="tag">精确词匹配</span><span class="tag">语义检索</span><span class="tag">专有名词</span></div>
+</div>
+
+<!-- ===== BM25 ===== -->
+<div class="section" id="bm25">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:#38bdf8;">📐</div>
+    <div class="sec-titles">
+      <h2>BM25 原理：词频饱和与长度归一化</h2>
+      <div class="sub">Robertson 等人 1990 年代提出的 Best Match 25，理解参数才能解释为什么这样配置</div>
+    </div>
+  </div>
+  <p class="sec-desc">BM25 = Best Match 25（Okapi BM25 简称）。核心公式把 IDF、词频饱和、文档长度归一化三者结合，通过参数 k1 和 b 精细控制打分行为。</p>
+
+  <div class="formula-box">
+    <div class="formula-text">Score(D, Q) = Σ IDF(qᵢ) · [ tf(qᵢ, D) · (k₁ + 1) ] / [ tf(qᵢ, D) + k₁ · (1 - b + b · |D|/avgdl) ]</div>
+    <div class="formula-note">
+      <strong>IDF</strong>：逆文档频率，词出现的文档越少 IDF 越高，区分度越强<br>
+      <strong>tf</strong>：词频，该词在当前文档出现次数<br>
+      <strong>k1</strong>：词频饱和参数（默认 1.5），控制词频对分数的边际贡献<br>
+      <strong>b</strong>：长度归一化（默认 0.75），控制文档长度对分数的影响<br>
+      <strong>avgdl</strong>：文档库平均长度，|D| 为当前文档长度
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>📈 IDF（逆文档频率）</h4>
+      <ul>
+        <li>「等待期」—— 保险合同中不算高频词 → IDF 较高</li>
+        <li>「保险」—— 几乎每个文档都有 → IDF 接近零</li>
+        <li>IDF 越高，该词对检索的贡献越大</li>
+        <li>天然过滤停用词，无需手动维护停用词表</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>🔄 k1 = 1.5（词频饱和）</h4>
+      <ul>
+        <li>k1 大：词频越高分数线性增长（无饱和）</li>
+        <li>k1 小：词频稍多就趋于饱和，增益递减</li>
+        <li>k1=1.5 是大多数场景的经验最优值</li>
+        <li>保险条款词频分布均匀，k1 无需调整</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>📏 b = 0.75（长度归一化）</h4>
+      <ul>
+        <li>b=1：完全做长度归一化</li>
+        <li>b=0：不做归一化（长文档天然得分更高）</li>
+        <li>b=0.75：平衡归一化，避免长文档被过度惩罚</li>
+        <li>保险文档长短差异大（几百到几千字），b=0.75 合适</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      Python 实现：rank_bm25 库（含中文分词）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>BM25Retriever 含 jieba 分词</span></div>
+<pre><span class="kw">from</span> rank_bm25 <span class="kw">import</span> BM25Okapi
+<span class="kw">import</span> jieba
+
+<span class="kw">class</span> <span class="fn">BM25Retriever</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, documents, k1=<span class="num">1.5</span>, b=<span class="num">0.75</span>):
+        <span class="cm"># 中文分词（加载行业词典后效果更好）</span>
+        tokenized_docs = [<span class="fn">list</span>(jieba.<span class="fn">cut</span>(doc)) <span class="kw">for</span> doc <span class="kw">in</span> documents]
+        self.bm25 = <span class="fn">BM25Okapi</span>(tokenized_docs, k1=k1, b=b)
+        self.documents = documents
+
+    <span class="kw">def</span> <span class="fn">retrieve</span>(self, query, top_k=<span class="num">20</span>):
+        tokenized_query = <span class="fn">list</span>(jieba.<span class="fn">cut</span>(query))
+        scores = self.bm25.<span class="fn">get_scores</span>(tokenized_query)
+        top_indices = scores.<span class="fn">argsort</span>()[-top_k:][::-<span class="num">1</span>]
+        <span class="kw">return</span> [(idx, scores[idx]) <span class="kw">for</span> idx <span class="kw">in</span> top_indices]</pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      Elasticsearch 配置（ES 5.0+ 默认使用 BM25）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">JSON</span><span>ES Index Settings</span></div>
+<pre>{
+  <span class="str">"settings"</span>: {
+    <span class="str">"similarity"</span>: {
+      <span class="str">"custom_bm25"</span>: {
+        <span class="str">"type"</span>: <span class="str">"BM25"</span>,
+        <span class="str">"k1"</span>: <span class="num">1.5</span>,
+        <span class="str">"b"</span>: <span class="num">0.75</span>
+      }
+    }
+  },
+  <span class="str">"mappings"</span>: {
+    <span class="str">"properties"</span>: {
+      <span class="str">"content"</span>: {
+        <span class="str">"type"</span>: <span class="str">"text"</span>,
+        <span class="str">"similarity"</span>: <span class="str">"custom_bm25"</span>
+      }
+    }
+  }
+}</pre>
+      </div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">BM25Okapi</span><span class="tag">IDF</span><span class="tag">词频饱和 k1</span><span class="tag">长度归一化 b</span><span class="tag">jieba 分词</span><span class="tag">Elasticsearch</span></div>
+</div>
+
+<!-- ===== VECTOR ===== -->
+<div class="section" id="vector">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(129,140,248,.15);color:#818cf8;">🧠</div>
+    <div class="sec-titles">
+      <h2>向量检索：Embedding 模型与索引结构</h2>
+      <div class="sub">中文场景下模型选型直接决定召回质量，索引结构决定线上延迟</div>
+    </div>
+  </div>
+  <p class="sec-desc">中文 Embedding 模型的选择和 Faiss 索引类型的匹配是向量检索的两个关键决策点，选错对效果和性能影响显著。</p>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Embedding 模型</th><th>维度</th><th>特点</th><th>项目实测</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>text2vec-large-chinese</td><td>1024</td>
+          <td>中文优化，语义理解不错，索引体积较大</td>
+          <td>基准</td>
+        </tr>
+        <tr class="best">
+          <td><strong>BGE-large-zh-v1.5 ✅</strong></td><td>1024</td>
+          <td>MTEB中文榜长期靠前，综合效果最优</td>
+          <td><span class="good">+4% vs text2vec</span></td>
+        </tr>
+        <tr>
+          <td>BGE-m3</td><td>1024</td>
+          <td>多语言，支持中英文混合（如"IPO锁定期"）</td>
+          <td>混合语言场景首选</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="tip tip-info">💡 <strong>BGE 模型使用关键</strong>：查询前必须加前缀「为这个句子生成表示以用于检索相关文章：」，文档编码不需要加。忘记加前缀会导致 Recall@5 下降约 3-5 个百分点！</div>
+
+  <div class="accordion" style="margin-top:16px;">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      Embedding 生成代码（BGE 模型）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>VectorRetriever with BGE prefix</span></div>
+<pre><span class="kw">from</span> sentence_transformers <span class="kw">import</span> SentenceTransformer
+
+<span class="kw">class</span> <span class="fn">VectorRetriever</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(self, model_name=<span class="str">"BAAI/bge-large-zh-v1.5"</span>):
+        self.model = <span class="fn">SentenceTransformer</span>(model_name)
+
+    <span class="kw">def</span> <span class="fn">encode</span>(self, texts, batch_size=<span class="num">32</span>):
+        <span class="cm"># ⚠️ 查询必须加前缀，文档不加</span>
+        <span class="kw">if</span> <span class="fn">isinstance</span>(texts, <span class="fn">str</span>):
+            texts = <span class="str">"为这个句子生成表示以用于检索相关文章："</span> + texts
+        <span class="kw">return</span> self.model.<span class="fn">encode</span>(
+            texts, batch_size=batch_size,
+            normalize_embeddings=<span class="kw">True</span>  <span class="cm"># 归一化后可用内积代替余弦</span>
+        )</pre>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:16px;">
+    <div style="color:var(--accent3);font-weight:700;margin-bottom:12px;font-size:.95em;">⚡ Faiss 索引选型</div>
+    <div class="kp-grid">
+      <div class="kp-card">
+        <h4>IVF+PQ（离线批量）</h4>
+        <ul>
+          <li>倒排文件索引 + 乘积量化</li>
+          <li>内存占用小：8万向量约 400MB</li>
+          <li>需要训练阶段，适合离线构建</li>
+          <li>批量召回 QPS 可达每秒数千次</li>
+          <li>用于：离线评估和批量重建</li>
+        </ul>
+      </div>
+      <div class="kp-card">
+        <h4>HNSW（线上实时）✅</h4>
+        <ul>
+          <li>层次可导航小世界图</li>
+          <li>查询延迟极低：P99 约 5ms</li>
+          <li>构建时间长、内存更大</li>
+          <li>M=32, efSearch=64 实测效果好</li>
+          <li>用于：线上实时检索服务</li>
+        </ul>
+      </div>
+    </div>
+    <div class="code-block" style="margin-top:12px;">
+      <div class="code-header"><span class="code-lang">Python</span><span>构建 HNSW 索引</span></div>
+<pre><span class="kw">import</span> faiss
+
+<span class="kw">def</span> <span class="fn">build_hnsw_index</span>(embeddings, dim=<span class="num">1024</span>, M=<span class="num">32</span>, ef_construction=<span class="num">200</span>):
+    <span class="cm">"""
+    M: 每个节点最大连接数，越大精度越高但内存越大
+    ef_construction: 构建时搜索范围，越大精度越高但构建越慢
+    """</span>
+    index = faiss.<span class="fn">IndexHNSWFlat</span>(dim, M)
+    index.hnsw.efConstruction = ef_construction
+    index.hnsw.efSearch = <span class="num">64</span>  <span class="cm"># 查询时搜索范围</span>
+    index.<span class="fn">add</span>(embeddings)
+    <span class="kw">return</span> index</pre>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">BGE-large-zh</span><span class="tag">Embedding 选型</span><span class="tag">HNSW</span><span class="tag">IVF+PQ</span><span class="tag">Faiss</span><span class="tag">查询前缀</span></div>
+</div>
+
+<!-- ===== RRF ===== -->
+<div class="section" id="rrf">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:#fb923c;">🔗</div>
+    <div class="sec-titles">
+      <h2>RRF 融合算法：k=60 从哪来的？</h2>
+      <div class="sub">Cormack 等人 2009 年 SIGIR 论文，这是面试官真正想考的核心</div>
+    </div>
+  </div>
+  <p class="sec-desc">RRF（Reciprocal Rank Fusion）由 Cormack、Clarke 和 Buettcher 在 2009 年提出。算法极简：只用排名，不用分数，彻底回避了跨模型分数归一化的难题。</p>
+
+  <div class="formula-box">
+    <div class="formula-text">RRF_score(d) = Σ 1 / (k + rank(d))</div>
+    <div class="formula-note">
+      <strong>rank</strong>：文档在某路检索结果中的排名（从 0 开始）<br>
+      <strong>k</strong>：平滑参数（默认 60），控制排名靠前文档的权重差距<br>
+      一个文档在多路检索中都出现时，其最终分数是各路分数的累加
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span class="code-lang">Python</span><span>标准 RRF 实现</span></div>
+<pre><span class="kw">def</span> <span class="fn">rrf_fusion</span>(bm25_results, vector_results, k=<span class="num">60</span>):
+    <span class="cm">"""
+    bm25_results: BM25检索结果，按分数降序排列的 doc_id 列表
+    vector_results: 向量检索结果，按相似度降序排列的 doc_id 列表
+    k: RRF平滑参数，默认60（2009年论文实验结论）
+    """</span>
+    scores = {}
+    <span class="kw">for</span> rank, doc_id <span class="kw">in</span> <span class="fn">enumerate</span>(bm25_results):
+        scores[doc_id] = scores.<span class="fn">get</span>(doc_id, <span class="num">0</span>) + <span class="num">1</span> / (k + rank + <span class="num">1</span>)
+    <span class="kw">for</span> rank, doc_id <span class="kw">in</span> <span class="fn">enumerate</span>(vector_results):
+        scores[doc_id] = scores.<span class="fn">get</span>(doc_id, <span class="num">0</span>) + <span class="num">1</span> / (k + rank + <span class="num">1</span>)
+    <span class="kw">return</span> <span class="fn">sorted</span>(scores.<span class="fn">items</span>(), key=<span class="kw">lambda</span> x: x[<span class="num">1</span>], reverse=<span class="kw">True</span>)</pre>
+  </div>
+
+  <div style="margin:18px 0;">
+    <div style="color:var(--accent);font-weight:700;margin-bottom:12px;font-size:.95em;">🔢 k 值的数学直觉：不同 k 对应的分数分布</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>排名</th>
+            <th>k=1</th>
+            <th>k=10</th>
+            <th class="best-col">k=60（推荐）</th>
+            <th>k=100</th>
+            <th>k=1000</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>第1名</td><td>0.50000</td><td>0.09091</td><td class="best"><strong>0.01639</strong></td><td>0.00990</td><td>0.00100</td></tr>
+          <tr><td>第2名</td><td>0.33333</td><td>0.08333</td><td class="best"><strong>0.01613</strong></td><td>0.00980</td><td>0.00100</td></tr>
+          <tr><td>第5名</td><td>0.14286</td><td>0.06250</td><td class="best"><strong>0.01538</strong></td><td>0.00952</td><td>0.00100</td></tr>
+          <tr><td>第10名</td><td>0.09091</td><td>0.04762</td><td class="best"><strong>0.01429</strong></td><td>0.00909</td><td>0.00099</td></tr>
+          <tr><td>第20名</td><td>0.04762</td><td>0.03226</td><td class="best"><strong>0.01250</strong></td><td>0.00833</td><td>0.00099</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="kp-grid" style="margin-top:12px;">
+      <div class="kp-card">
+        <h4>k 很小（k=1）</h4>
+        <p>第1名 0.5，第2名 0.33，差距巨大。算法对最高排名文档极度敏感，一路噪声结果会严重影响融合效果。</p>
+      </div>
+      <div class="kp-card">
+        <h4>k 很大（k=1000）</h4>
+        <p>第1名和第20名分数几乎相同（0.001 vs 0.00099），几乎把所有文档拉平。排名信息完全失效。</p>
+      </div>
+      <div class="kp-card">
+        <h4>k=60（Cormack 2009）✅</h4>
+        <p>第1名 0.0164 vs 第20名 0.0125，保持合理的排名差距，同时对单路噪声不过度敏感。论文在多个 IR 数据集上验证，k=60 是局部最优。</p>
+      </div>
+    </div>
+  </div>
+
+  <div style="margin-top:16px;">
+    <div style="color:var(--accent2);font-weight:700;margin-bottom:12px;font-size:.95em;">🆚 为什么不用加权求和？</div>
+    <div class="kp-grid">
+      <div class="kp-card" style="border-color:rgba(239,68,68,.4);">
+        <h4 style="color:#f87171;">❌ 加权求和的致命问题</h4>
+        <ul>
+          <li>BM25 分数：受文档库大小、词频影响，可能 0.1~50</li>
+          <li>向量相似度：归一化后在 0~1 之间</li>
+          <li>量纲完全不同，直接相加无意义</li>
+          <li>必须先做归一化，归一化方式又是新超参数</li>
+          <li>跨批次检索时分数范围变化，需要重新校准</li>
+        </ul>
+      </div>
+      <div class="kp-card" style="border-color:rgba(52,211,153,.4);">
+        <h4 style="color:#34d399;">✅ RRF 的优势</h4>
+        <ul>
+          <li>只用排名，不用分数，彻底绕开归一化难题</li>
+          <li>BM25 第1名就是第1名，分数是 0.3 还是 30 无所谓</li>
+          <li>跨批次、跨模型更新时表现稳定</li>
+          <li>不需要重新校准任何归一化参数</li>
+          <li>实现极简，3行代码搞定</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">RRF</span><span class="tag">Reciprocal Rank Fusion</span><span class="tag">k=60</span><span class="tag">Cormack 2009</span><span class="tag">排名融合</span><span class="tag">无归一化</span></div>
+</div>
+
+<!-- ===== WEIGHT ===== -->
+<div class="section" id="weight">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:#34d399;">⚖️</div>
+    <div class="sec-titles">
+      <h2>权重调优：如果非要加权怎么做</h2>
+      <div class="sub">加权 RRF + 网格搜索，让数据告诉你 alpha 最优值</div>
+    </div>
+  </div>
+  <p class="sec-desc">标准 RRF 两路等权融合，但实际业务中某些查询类型对某路更依赖。加权 RRF 通过 alpha 参数控制两路权重，alpha 值通过在标注验证集上网格搜索确定。</p>
+
+  <div class="formula-box">
+    <div class="formula-text">weighted_RRF_score = α · 1/(k + rank_bm25 + 1) + (1-α) · 1/(k + rank_vector + 1)</div>
+    <div class="formula-note">
+      <strong>α = 0.5</strong>：等价于标准 RRF，两路等权<br>
+      <strong>α &gt; 0.5</strong>：偏重 BM25，适合精确词查询多的场景<br>
+      <strong>α &lt; 0.5</strong>：偏重向量检索，适合语义查询多的场景<br>
+      <strong>项目实测结果</strong>：最优 α = 0.4，向量检索权重略高（文档以语义查询为主）
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      网格搜索最优 alpha 完整代码
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>加权 RRF + 网格搜索验证</span></div>
+<pre><span class="kw">def</span> <span class="fn">weighted_rrf_fusion</span>(bm25_results, vector_results, k=<span class="num">60</span>, alpha=<span class="num">0.5</span>):
+    scores = {}
+    <span class="kw">for</span> rank, doc_id <span class="kw">in</span> <span class="fn">enumerate</span>(bm25_results):
+        scores[doc_id] = scores.<span class="fn">get</span>(doc_id, <span class="num">0</span>) + alpha * (<span class="num">1</span> / (k + rank + <span class="num">1</span>))
+    <span class="kw">for</span> rank, doc_id <span class="kw">in</span> <span class="fn">enumerate</span>(vector_results):
+        scores[doc_id] = scores.<span class="fn">get</span>(doc_id, <span class="num">0</span>) + (<span class="num">1</span> - alpha) * (<span class="num">1</span> / (k + rank + <span class="num">1</span>))
+    <span class="kw">return</span> <span class="fn">sorted</span>(scores.<span class="fn">items</span>(), key=<span class="kw">lambda</span> x: x[<span class="num">1</span>], reverse=<span class="kw">True</span>)
+
+<span class="cm"># 网格搜索（在500条人工标注验证集上）</span>
+best_alpha, best_recall = <span class="num">0.5</span>, <span class="num">0.0</span>
+<span class="kw">for</span> alpha <span class="kw">in</span> np.<span class="fn">arange</span>(<span class="num">0.1</span>, <span class="num">1.0</span>, <span class="num">0.1</span>):
+    fusion_results = {}
+    <span class="kw">for</span> query_id, query <span class="kw">in</span> validation_queries.<span class="fn">items</span>():
+        bm25_ids = [idx <span class="kw">for</span> idx, _ <span class="kw">in</span> bm25_retriever.<span class="fn">retrieve</span>(query, top_k=<span class="num">20</span>)]
+        vector_ids = [idx <span class="kw">for</span> idx, _ <span class="kw">in</span> vector_retriever.<span class="fn">retrieve</span>(query, faiss_index, top_k=<span class="num">20</span>)]
+        fusion_results[query_id] = <span class="fn">weighted_rrf_fusion</span>(bm25_ids, vector_ids, k=<span class="num">60</span>, alpha=alpha)
+    recall = <span class="fn">evaluate_recall_at_k</span>(fusion_results, ground_truth, k=<span class="num">5</span>)
+    <span class="kw">if</span> recall > best_recall:
+        best_recall = recall; best_alpha = alpha
+
+<span class="fn">print</span>(<span class="str">f"最优alpha: {best_alpha:.1f}, Recall@5: {best_recall:.4f}"</span>)
+<span class="cm"># 项目结果: 最优alpha: 0.4, Recall@5: 0.8921</span>
+<span class="cm"># alpha=0.4 意味着向量检索权重略高，符合语义查询为主的特点</span></pre>
+      </div>
+      <div class="tip tip-info" style="margin-top:12px;">💡 <strong>k 值的验证</strong>：在 5000 份文档上验证，k=60 确实是局部最优，k=40 和 k=80 的 Recall@5 差距在 0.3% 以内，对 k 值不敏感。如果文档库特别小（几百个），建议也做一遍网格搜索。</div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">加权 RRF</span><span class="tag">alpha 参数</span><span class="tag">网格搜索</span><span class="tag">Recall@5</span><span class="tag">验证集</span><span class="tag">超参数调优</span></div>
+</div>
+
+<!-- ===== PERF ===== -->
+<div class="section" id="perf">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(244,114,182,.15);color:#f472b6;">📊</div>
+    <div class="sec-titles">
+      <h2>实战效果：混合检索带来了什么</h2>
+      <div class="sub">金融保险项目实测数据，整体 Recall@5 提升 17 个百分点</div>
+    </div>
+  </div>
+  <p class="sec-desc">在测试集上进行完整 A/B 对比：纯向量检索（优化前）vs BM25+向量+RRF（优化后）。</p>
+
+  <div class="metric-grid">
+    <div class="metric-card">
+      <div class="metric-label">整体 Recall@5</div>
+      <div class="metric-before">0.72</div>
+      <div class="metric-arrow">→ RRF混合 →</div>
+      <div class="metric-after">0.89</div>
+      <div class="metric-delta">↑ +17 个百分点</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">精确词查询命中率</div>
+      <div class="metric-before">51%</div>
+      <div class="metric-arrow">→ RRF混合 →</div>
+      <div class="metric-after">78%</div>
+      <div class="metric-delta">↑ +27 个百分点</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">专有名词查询命中率</div>
+      <div class="metric-before">48%</div>
+      <div class="metric-arrow">→ RRF混合 →</div>
+      <div class="metric-after">73%</div>
+      <div class="metric-delta">↑ +25 个百分点</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">检索端到端延迟</div>
+      <div class="metric-before">~7ms</div>
+      <div class="metric-arrow">→ 增加BM25+RRF →</div>
+      <div class="metric-after">~9ms</div>
+      <div class="metric-delta">↑ +2ms（可接受）</div>
+    </div>
+  </div>
+
+  <div class="kp-grid" style="margin-top:16px;">
+    <div class="kp-card">
+      <h4>📈 语义查询类（+6%）</h4>
+      <p>「发生意外如何申请理赔」此类查询，向量检索本来就不错（0.79→0.85）。BM25 的补充效果有限，但 RRF 融合后能额外召回包含关键动词的相关文档。</p>
+    </div>
+    <div class="kp-card">
+      <h4>🎯 精确词查询类（+27%）</h4>
+      <p>「重疾险豁免条款第三条」此类查询，BM25 贡献最大（0.51→0.78）。精确词组 BM25 几乎 100% 命中，而向量检索可能把第二条也排进来。</p>
+    </div>
+    <div class="kp-card">
+      <h4>🏷️ 专有名词查询类（+25%）</h4>
+      <p>「平安健康险2023版等待期」此类查询提升最显著（0.48→0.73）。BM25 对产品型号、年份的精确匹配是核心贡献。</p>
+    </div>
+    <div class="kp-card">
+      <h4>⚡ 延迟影响极小</h4>
+      <p>BM25 检索毫秒级，HNSW 向量检索 P99≈5ms，RRF 融合（纯Python列表操作）&lt;1ms。整体仅增加约 2ms，用户感知无差异。</p>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">Recall@5</span><span class="tag">17% 提升</span><span class="tag">精确词查询</span><span class="tag">专有名词</span><span class="tag">低延迟</span><span class="tag">A/B 对比</span></div>
+</div>
+
+<!-- ===== IMPL ===== -->
+<div class="section" id="impl">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:#38bdf8;">💻</div>
+    <div class="sec-titles">
+      <h2>完整混合检索实现</h2>
+      <div class="sub">把 BM25 + 向量 + 加权 RRF 组合为一个完整的检索类</div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span class="code-lang">Python</span><span>HybridRetriever — 生产可用版本</span></div>
+<pre><span class="kw">class</span> <span class="fn">HybridRetriever</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(
+        self, documents,
+        embedding_model=<span class="str">"BAAI/bge-large-zh-v1.5"</span>,
+        bm25_k1=<span class="num">1.5</span>, bm25_b=<span class="num">0.75</span>,
+        rrf_k=<span class="num">60</span>, alpha=<span class="num">0.5</span>
+    ):
+        self.documents = documents
+        self.rrf_k = rrf_k
+        self.alpha = alpha
+
+        <span class="cm"># 初始化 BM25（含中文分词）</span>
+        self.bm25_retriever = <span class="fn">BM25Retriever</span>(documents, k1=bm25_k1, b=bm25_b)
+
+        <span class="cm"># 初始化向量检索 + 构建 HNSW 索引</span>
+        self.vector_retriever = <span class="fn">VectorRetriever</span>(embedding_model)
+        embeddings = self.vector_retriever.<span class="fn">encode</span>(documents)
+        self.faiss_index = <span class="fn">build_hnsw_index</span>(embeddings, dim=embeddings.shape[<span class="num">1</span>])
+        <span class="fn">print</span>(<span class="str">f"索引构建完成，共{len(documents)}个文档"</span>)
+
+    <span class="kw">def</span> <span class="fn">retrieve</span>(self, query, top_k=<span class="num">5</span>,
+                 bm25_candidate=<span class="num">20</span>, vector_candidate=<span class="num">20</span>):
+        <span class="cm"># 双路检索</span>
+        bm25_ids = [idx <span class="kw">for</span> idx, _ <span class="kw">in</span>
+                    self.bm25_retriever.<span class="fn">retrieve</span>(query, top_k=bm25_candidate)]
+        vector_ids = [idx <span class="kw">for</span> idx, _ <span class="kw">in</span>
+                      self.vector_retriever.<span class="fn">retrieve</span>(query, self.faiss_index, top_k=vector_candidate)]
+
+        <span class="cm"># 加权 RRF 融合</span>
+        fused = <span class="fn">weighted_rrf_fusion</span>(
+            bm25_ids, vector_ids, k=self.rrf_k, alpha=self.alpha
+        )
+
+        <span class="cm"># 返回 Top K 结果</span>
+        <span class="kw">return</span> [
+            {<span class="str">"doc_id"</span>: doc_id, <span class="str">"content"</span>: self.documents[doc_id], <span class="str">"rrf_score"</span>: score}
+            <span class="kw">for</span> doc_id, score <span class="kw">in</span> fused[:top_k]
+        ]
+
+<span class="cm"># 使用示例</span>
+retriever = <span class="fn">HybridRetriever</span>(
+    documents=insurance_docs,
+    rrf_k=<span class="num">60</span>,
+    alpha=<span class="num">0.4</span>  <span class="cm"># 网格搜索确定的最优值</span>
+)
+results = retriever.<span class="fn">retrieve</span>(<span class="str">"平安健康险2023版等待期多少天"</span>, top_k=<span class="num">5</span>)</pre>
+  </div>
+  <div class="tags"><span class="tag">HybridRetriever</span><span class="tag">完整实现</span><span class="tag">BM25 + HNSW + RRF</span><span class="tag">生产代码</span></div>
+</div>
+
+<!-- ===== INTERVIEW ===== -->
+<div class="section" id="interview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(244,114,182,.15);color:#f472b6;">🎤</div>
+    <div class="sec-titles">
+      <h2>面试怎么答混合检索</h2>
+      <div class="sub">30-40 秒说清楚，4 步框架，每步有具体数字</div>
+    </div>
+  </div>
+  <p class="sec-desc">面试官想看到的不只是"我知道有 BM25"，而是你理解每个参数背后的逻辑，且有量化评估意识。4 步走，层层递进。</p>
+
+  <div class="interview-box">
+    <div style="color:var(--accent2);font-weight:700;font-size:.95em;margin-bottom:18px;">🎯 4 步回答框架（约 30-40 秒）</div>
+
+    <div class="interview-step" style="border-color:#38bdf8;margin-bottom:16px;">
+      <div style="color:#38bdf8;font-weight:700;font-size:.9em;margin-bottom:6px;">第一步：说背景和问题（5秒）</div>
+      <div style="font-size:.87em;color:var(--text-muted);line-height:1.75;">「我们的 RAG 系统在处理包含产品编号、专业术语的精确词查询时，纯向量检索的 Recall@5 只有 <strong style="color:#f87171;">0.48</strong>，存在明显的召回短板。」</div>
+    </div>
+
+    <div class="interview-step" style="border-color:#818cf8;margin-bottom:16px;">
+      <div style="color:#818cf8;font-weight:700;font-size:.9em;margin-bottom:6px;">第二步：说方案选择逻辑（10秒）</div>
+      <div style="font-size:.87em;color:var(--text-muted);line-height:1.75;">「BM25 对精确词匹配有天然优势，向量检索擅长语义匹配，两者互补。RRF 做融合是因为它只用排名不用分数，完全绕开了跨模型分数归一化的问题。k=60 来自 Cormack 2009 年 SIGIR 论文，在多个数据集上实验验证了 k=60 在分数敏感度和排名稳定性之间取得最优平衡。」</div>
+    </div>
+
+    <div class="interview-step" style="border-color:#34d399;margin-bottom:16px;">
+      <div style="color:#34d399;font-weight:700;font-size:.9em;margin-bottom:6px;">第三步：说实现细节（10秒）</div>
+      <div style="font-size:.87em;color:var(--text-muted);line-height:1.75;">「每路各取 Top20 候选，RRF 融合后返回 Top5。如果需要调整两路权重，用加权 RRF，alpha 通过在 500 条标注验证集上网格搜索确定，我们的最优值是 <strong style="color:#34d399;">0.4</strong>，略微偏向向量检索，符合我们文档以语义查询为主的特点。」</div>
+    </div>
+
+    <div class="interview-step" style="border-color:#fb923c;">
+      <div style="color:#fb923c;font-weight:700;font-size:.9em;margin-bottom:6px;">第四步：说效果和数据（10秒）</div>
+      <div style="font-size:.87em;color:var(--text-muted);line-height:1.75;">「上线后整体 Recall@5 从 <strong style="color:#f87171;">0.72</strong> 提升到 <strong style="color:#34d399;">0.89</strong>，含专有名词的查询提升约 25 个百分点，检索延迟仅增加约 2ms，整体在可接受范围内。」</div>
+    </div>
+  </div>
+
+  <div style="margin-top:16px;">
+    <div style="color:var(--accent4);font-weight:700;margin-bottom:12px;font-size:.95em;">🔥 追问应对</div>
+    <div class="accordion">
+      <div class="acc-header" onclick="toggleAcc(this)">
+        追问：「k=60 你为什么不用 50，不用 100？」
+        <span class="acc-arrow">▶</span>
+      </div>
+      <div class="acc-body">
+        <p><strong>标准答法：</strong>k=60 来自 Cormack 2009 年论文的实验验证，在多个 IR 基准数据集上是局部最优。数学直觉上，k 控制排名靠前文档的权重差距：k 太小导致算法对最高排名文档过度敏感，k 太大会把所有文档分数拉平。论文实验结论是 k 在 40~80 之间性能差异通常在 1% 以内，k=60 是这个区间里的经验中心值。</p>
+        <p style="margin-top:10px;">我们在自己的数据集上也验证了 k=40 和 k=80 的 Recall@5 差距在 0.3% 以内，说明 k=60 对我们的业务场景同样适用。</p>
+      </div>
+    </div>
+    <div class="accordion">
+      <div class="acc-header" onclick="toggleAcc(this)">
+        追问：「为什么不直接用加权求和？」
+        <span class="acc-arrow">▶</span>
+      </div>
+      <div class="acc-body">
+        <p><strong>标准答法：</strong>加权求和有一个致命问题：BM25 分数和向量相似度的量纲完全不同，BM25 分数可能在 0.1~50 任意范围，向量相似度归一化在 0~1 之间。直接加权求和前必须做归一化，而归一化方式本身又引入新的超参数，且不同批次检索结果的分数范围可能变化，需要反复重新校准。</p>
+        <p style="margin-top:10px;">RRF 完全绕开了这个问题——只用排名，不用分数。排名第1就是第1，跨批次、跨模型更新时表现稳定，不需要维护任何归一化逻辑。</p>
+      </div>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">面试技巧</span><span class="tag">4步框架</span><span class="tag">k=60 来源</span><span class="tag">量化评估</span><span class="tag">京东面试</span></div>
+</div>
+
+<!-- ===== PITFALLS ===== -->
+<div class="section" id="pitfalls">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:#fb923c;">🔧</div>
+    <div class="sec-titles">
+      <h2>踩坑经验</h2>
+      <div class="sub">生产部署中真实踩过的坑，这类细节在面试里往往能加分</div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      坑一：中文分词质量直接影响 BM25 效果（+8%）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p><strong>问题</strong>：Jieba 默认词典不包含保险行业专有词汇，「免赔额」被切成「免/赔额」，「等待期」被切成「等待/期」，BM25 精确词召回大幅下降。</p>
+      <p style="margin:10px 0;"><strong>解决方案</strong>：给 Jieba 添加自定义词典，把 5000 份文档里出现的保险专业术语全部收录，额外提升 BM25 精确词召回率约 <strong style="color:#34d399;">8 个百分点</strong>。</p>
+      <div class="code-block">
+        <div class="code-header"><span class="code-lang">Python</span><span>加载自定义行业词典</span></div>
+<pre><span class="kw">import</span> jieba
+jieba.<span class="fn">load_userdict</span>(<span class="str">"/path/to/insurance_terms.txt"</span>)
+<span class="cm"># insurance_terms.txt 格式（每行一词，可附词频和词性）：
+# 等待期 100 n
+# 免赔额 100 n
+# 豁免条款 100 n
+# 重疾险 100 n</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      坑二：候选集大小的选择有讲究（每路 Top20 是最优）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p><strong>问题</strong>：候选集太小（如 Top5），两路交集可能非常少，RRF 融合价值没有充分体现；候选集太大（如 Top100），引入大量噪声，RRF 平均化效应反而降低精度。</p>
+      <p style="margin-top:10px;"><strong>实验结论</strong>：对于 5000 份文档、每份平均切分成 16 个块（约 8 万向量）的情况，每路 Top20 是效果与效率的最佳平衡点。建议在自己的数据集上用验证集测一下。</p>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      坑三：BGE 模型查询前缀不能忘（-3~5%）
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p><strong>问题</strong>：BGE 系列模型在训练时对查询和文档使用了不同的前缀格式。查询需要加「为这个句子生成表示以用于检索相关文章：」，文档编码不需要加。如果忘记加前缀，召回率下降约 <strong style="color:#f87171;">3-5 个百分点</strong>。</p>
+      <p style="margin-top:10px;"><strong>建议</strong>：在 VectorRetriever 的 encode 方法里判断输入类型，如果是字符串（查询）就自动加前缀，如果是列表（批量文档）就不加，避免忘记。</p>
+    </div>
+  </div>
+  <div class="tags"><span class="tag">中文分词</span><span class="tag">自定义词典</span><span class="tag">候选集大小</span><span class="tag">BGE 前缀</span><span class="tag">工程细节</span></div>
+</div>
+
+<!-- ===== SUMMARY ===== -->
+<div class="section" id="summary">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:#38bdf8;">📌</div>
+    <div class="sec-titles">
+      <h2>核心结论</h2>
+      <div class="sub">「你能说出用了什么，但说不出为什么这么用，这在生产环境里是不够的」</div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>❶ 混合检索解决的核心问题</h4>
+      <p>向量检索擅长语义但对精确词匹配弱，BM25 擅长精确匹配但不理解语义。两者的短板恰好互补，混合检索覆盖所有查询类型。</p>
+    </div>
+    <div class="kp-card">
+      <h4>❷ RRF 的价值：绕开归一化难题</h4>
+      <p>只用排名不用分数，彻底回避了 BM25 分数与向量相似度量纲不同的问题。不需要校准归一化参数，跨批次表现稳定。</p>
+    </div>
+    <div class="kp-card">
+      <h4>❸ k=60 的来源与含义</h4>
+      <p>Cormack 2009 年 SIGIR 论文实验验证，在多个 IR 数据集上的局部最优值。数学上它平衡了排名敏感度和噪声鲁棒性，k=40~80 之间差异通常在 1% 以内。</p>
+    </div>
+    <div class="kp-card">
+      <h4>❹ 工程细节同样关键</h4>
+      <p>中文分词质量（+8%）、BGE 查询前缀（+3-5%）、候选集大小选择，这些工程细节和算法本身同样重要，也是面试中能体现实战经验的加分点。</p>
+    </div>
+  </div>
+
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:22px;margin-top:16px;">
+    <div style="color:var(--accent);font-weight:700;margin-bottom:14px;">⚡ 混合检索参数速查</div>
+    <div class="table-wrap" style="margin:0;">
+      <table>
+        <thead><tr><th>参数</th><th>推荐值</th><th>含义</th><th>调整建议</th></tr></thead>
+        <tbody>
+          <tr><td>BM25 k1</td><td>1.5</td><td>词频饱和参数</td><td>多数场景无需调整</td></tr>
+          <tr><td>BM25 b</td><td>0.75</td><td>长度归一化</td><td>文档长度差异大时可调至 0.5~0.9</td></tr>
+          <tr><td>RRF k</td><td>60</td><td>排名平滑参数</td><td>文档库极小时可网格搜索，通常无需改</td></tr>
+          <tr><td>alpha（加权）</td><td>0.4~0.6</td><td>BM25 权重</td><td>在标注验证集上网格搜索，步长 0.1</td></tr>
+          <tr><td>候选集大小</td><td>每路 Top20</td><td>两路各取多少候选</td><td>文档库大小不同时酌情调整</td></tr>
+          <tr><td>最终返回数</td><td>Top5</td><td>送入 LLM 的文档数</td><td>根据 LLM 上下文窗口调整</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tip tip-success" style="margin-top:16px;">
+    ✅ <strong>项目实测（金融保险RAG系统）</strong>：整体 Recall@5 从 0.72 → 0.89，含专有名词查询提升 25 个百分点，检索延迟仅增加约 2ms。
+    <br><br>
+    来源：<a href="https://mp.weixin.qq.com/s/GulwkDDSpbD3PBHc704afQ" target="_blank">吴师兄学大模型 · 京东面试官追问："你说混合检索比纯向量检索召回率提升17%……"</a>
+  </div>
+  <div class="tags"><span class="tag">混合检索</span><span class="tag">BM25</span><span class="tag">RRF k=60</span><span class="tag">Recall@5</span><span class="tag">RAG 优化</span><span class="tag">面试必备</span></div>
+</div>
+
+</main>
+</div>
+
+<script>
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  localStorage.setItem('hs_theme',t);
+  document.querySelectorAll('.theme-btn').forEach(b=>{
+    b.classList.remove('active');
+    if((t==='dark'&&b.textContent.includes('深色'))||(t==='light'&&b.textContent.includes('浅色'))||(t==='auto'&&b.textContent.includes('混搭')))
+      b.classList.add('active');
+  });
+}
+(function(){setTheme(localStorage.getItem('hs_theme')||'dark');})();
+
+function goto(id){
+  const el=document.getElementById(id);
+  if(el) el.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function toggleAcc(h){
+  const b=h.nextElementSibling,a=h.querySelector('.acc-arrow'),o=b.classList.contains('open');
+  b.classList.toggle('open',!o);a.classList.toggle('open',!o);
+}
+(function(){
+  const sections=document.querySelectorAll('.section[id]');
+  const items=document.querySelectorAll('.sidebar-item');
+  const btns=document.querySelectorAll('.nav-btn');
+  const idMap={};
+  items.forEach(item=>{const m=(item.getAttribute('onclick')||'').match(/goto\('(.+?)'\)/);if(m)idMap[m[1]]=item;});
+  function update(){
+    let cur='';
+    sections.forEach(s=>{if(s.getBoundingClientRect().top<=120)cur=s.id;});
+    items.forEach(i=>i.classList.remove('active'));
+    btns.forEach(b=>b.classList.remove('active'));
+    if(cur&&idMap[cur]){
+      idMap[cur].classList.add('active');
+      btns.forEach(b=>{if((b.getAttribute('onclick')||'').includes(cur))b.classList.add('active');});
+    }
+  }
+  window.addEventListener('scroll',update,{passive:true});update();
+})();
+</script>
+</body>
+</html>

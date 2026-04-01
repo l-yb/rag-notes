@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Agent 系统设计全解析</title>
+<style>
+:root[data-theme="dark"]{
+  --bg:#0f172a;--bg-card:#1e293b;--bg-code:#0d1117;--bg-sidebar:#111827;
+  --text:#e2e8f0;--text-muted:#94a3b8;--text-heading:#f8fafc;
+  --border:#334155;--hover:#2d3a4f;--nav-bg:rgba(15,23,42,0.95);
+  --accent:#34d399;--accent2:#6ee7b7;--accent3:#38bdf8;--accent4:#fb923c;--accent5:#a78bfa;
+  --hero-grad:linear-gradient(135deg,#0f172a 0%,#052e16 50%,#0f172a 100%);
+  --sidebar-active:rgba(52,211,153,0.15);--tag-bg:rgba(52,211,153,0.1);--tag-border:rgba(52,211,153,0.25);
+  --code-key:#ff7b72;--code-fn:#d2a8ff;--code-str:#a5d6ff;--code-cm:#8b949e;--code-num:#79c0ff;
+}
+:root[data-theme="light"]{
+  --bg:#f8fafc;--bg-card:#ffffff;--bg-code:#f1f5f9;--bg-sidebar:#f1f5f9;
+  --text:#1e293b;--text-muted:#64748b;--text-heading:#0f172a;
+  --border:#e2e8f0;--hover:#f1f5f9;--nav-bg:rgba(248,250,252,0.97);
+  --accent:#059669;--accent2:#10b981;--accent3:#0284c7;--accent4:#ea580c;--accent5:#7c3aed;
+  --hero-grad:linear-gradient(135deg,#f0fdf4 0%,#dcfce7 50%,#f0fdf4 100%);
+  --sidebar-active:rgba(5,150,105,0.1);--tag-bg:rgba(5,150,105,0.08);--tag-border:rgba(5,150,105,0.2);
+  --code-key:#b91c1c;--code-fn:#6d28d9;--code-str:#047857;--code-cm:#6b7280;--code-num:#0369a1;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);line-height:1.7;scroll-behavior:smooth;transition:background .3s,color .3s;}
+a{color:var(--accent);text-decoration:none;}a:hover{opacity:.8;}
+code{font-family:'Fira Code','JetBrains Mono','Consolas',monospace;font-size:.85em;background:var(--bg-code);padding:1px 6px;border-radius:4px;border:1px solid var(--border);}
+
+.hero{text-align:center;padding:52px 20px 36px;background:var(--hero-grad);border-bottom:1px solid var(--border);}
+.hero h1{font-size:2.4em;background:linear-gradient(135deg,var(--accent),var(--accent3),var(--accent5));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;font-weight:800;}
+.hero p{color:var(--text-muted);font-size:1.02em;max-width:720px;margin:0 auto 18px;}
+.hero-badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;}
+.badge{padding:4px 14px;border-radius:20px;font-size:.82em;border:1px solid var(--border);color:var(--text-muted);background:var(--bg-card);}
+.theme-btns{display:flex;gap:6px;justify-content:center;}
+.theme-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.82em;cursor:pointer;transition:all .2s;}
+.theme-btn.active,.theme-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.topnav-wrapper{position:sticky;top:0;z-index:200;background:var(--nav-bg);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:8px 12px;}
+.topnav-inner{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.topnav-label{font-size:.78em;color:var(--text-muted);font-weight:600;margin-right:4px;white-space:nowrap;}
+.nav-btn{padding:4px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.79em;cursor:pointer;white-space:nowrap;transition:all .2s;}
+.nav-btn:hover,.nav-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.layout{display:flex;max-width:1400px;margin:0 auto;}
+.sidebar{width:230px;flex-shrink:0;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto;border-right:1px solid var(--border);background:var(--bg-sidebar);padding:16px 0;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sidebar::-webkit-scrollbar{width:4px;}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.sidebar-title{font-size:.72em;font-weight:700;color:var(--text-muted);padding:0 16px 8px;text-transform:uppercase;letter-spacing:.06em;}
+.sidebar-item{display:block;padding:7px 16px;font-size:.83em;color:var(--text-muted);border-left:2px solid transparent;transition:all .18s;cursor:pointer;}
+.sidebar-item:hover{background:var(--hover);color:var(--text);}
+.sidebar-item.active{color:var(--accent);background:var(--sidebar-active);border-left-color:var(--accent);font-weight:600;}
+.sidebar-sub{padding-left:28px;font-size:.78em;}
+
+.main{flex:1;min-width:0;padding:0 0 60px;}
+.section{padding:36px 32px;border-bottom:1px solid var(--border);}
+.section:last-child{border-bottom:none;}
+.section[id]{scroll-margin-top:60px;}
+
+.sec-header{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;}
+.ch-num{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.1em;font-weight:700;flex-shrink:0;}
+.sec-titles{flex:1;}
+.sec-titles h2{font-size:1.4em;color:var(--text-heading);}
+.sec-titles .sub{font-size:.82em;color:var(--text-muted);margin-top:4px;}
+.sec-desc{color:var(--text-muted);font-size:.93em;margin-bottom:18px;line-height:1.7;}
+
+.kp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-bottom:18px;}
+.kp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;transition:border-color .2s,box-shadow .2s;}
+.kp-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.1);}
+.kp-card h4{font-size:.95em;margin-bottom:8px;color:var(--accent);}
+.kp-card p{font-size:.86em;color:var(--text-muted);line-height:1.7;}
+.kp-card ul{font-size:.85em;color:var(--text-muted);margin-left:16px;line-height:1.85;}
+
+.code-block{background:var(--bg-code);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:12px 0;}
+.code-header{padding:8px 16px;background:var(--bg-card);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:.78em;color:var(--text-muted);}
+.code-lang{background:var(--accent);color:#fff;padding:2px 8px;border-radius:4px;font-size:.85em;font-weight:600;}
+.code-block pre{padding:16px;overflow-x:auto;font-family:'Fira Code','JetBrains Mono',monospace;font-size:.84em;line-height:1.75;}
+.kw{color:var(--code-key);font-weight:600;}.fn{color:var(--code-fn);}.str{color:var(--code-str);}.cm{color:var(--code-cm);font-style:italic;}.num{color:var(--code-num);}
+
+.flow-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:22px;margin:14px 0;}
+.flow-title{font-weight:700;color:var(--accent);margin-bottom:16px;font-size:.95em;}
+.flow-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;}
+.flow-box{padding:10px 18px;border-radius:8px;font-size:.84em;font-weight:600;text-align:center;border:1px solid;white-space:nowrap;}
+.flow-arrow{color:var(--text-muted);font-size:1.1em;}
+.flow-col{display:flex;flex-direction:column;align-items:center;gap:8px;}
+.flow-group{border:2px dashed;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;}
+
+.tip{padding:14px 18px;border-radius:10px;margin:12px 0;border:1px solid;font-size:.88em;line-height:1.7;}
+.tip-info{background:var(--sidebar-active);border-color:var(--accent);}
+.tip-warn{background:rgba(251,146,60,.08);border-color:var(--accent4);color:var(--text-muted);}
+.tip-success{background:rgba(52,211,153,.08);border-color:var(--accent);color:var(--text-muted);}
+.tip-danger{background:rgba(248,113,113,.08);border-color:#f87171;color:var(--text-muted);}
+
+.accordion{border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden;}
+.acc-header{padding:13px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:var(--bg-card);font-size:.92em;font-weight:600;color:var(--text-heading);transition:background .2s;user-select:none;}
+.acc-header:hover{background:var(--hover);}
+.acc-arrow{font-size:.7em;transition:transform .25s;color:var(--text-muted);}
+.acc-body{display:none;padding:16px 18px;background:var(--bg);border-top:1px solid var(--border);font-size:.88em;color:var(--text-muted);line-height:1.75;}
+.acc-body.open{display:block;}
+.acc-arrow.open{transform:rotate(90deg);}
+
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
+.tag{padding:3px 10px;border-radius:20px;font-size:.77em;background:var(--tag-bg);border:1px solid var(--tag-border);color:var(--accent);}
+
+.table-wrap{overflow-x:auto;margin:12px 0;}
+table{width:100%;border-collapse:collapse;font-size:.87em;}
+th{background:var(--bg-card);color:var(--text-heading);font-weight:700;padding:11px 14px;border:1px solid var(--border);text-align:left;}
+td{padding:9px 14px;border:1px solid var(--border);color:var(--text-muted);vertical-align:top;line-height:1.6;}
+tr:hover td{background:var(--hover);}
+.good{color:#34d399;font-weight:600;}.bad{color:#f87171;font-weight:600;}.best{background:rgba(52,211,153,.07);}
+th.best-col{background:rgba(52,211,153,.15);color:var(--accent);}
+
+.metric-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin:14px 0;}
+.metric-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;text-align:center;}
+.metric-label{font-size:.8em;color:var(--text-muted);margin-bottom:6px;}
+.metric-before{font-size:1.5em;font-weight:700;color:#f87171;}
+.metric-after{font-size:1.5em;font-weight:700;color:#34d399;}
+.metric-arrow{font-size:1.2em;color:var(--accent);margin:4px 0;}
+.metric-delta{font-size:.82em;color:var(--accent);font-weight:600;}
+
+.interview-box{background:var(--bg-card);border:2px solid var(--accent5);border-radius:14px;padding:22px;margin:16px 0;}
+.interview-step{border-left:3px solid;padding-left:16px;margin-bottom:16px;}
+.interview-step:last-child{margin-bottom:0;}
+
+.arch-grid{display:grid;grid-template-columns:1fr;gap:10px;}
+.arch-node{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px 20px;display:flex;align-items:center;gap:12px;}
+.arch-node .label{font-weight:700;font-size:.92em;color:var(--text-heading);}
+.arch-node .desc{font-size:.82em;color:var(--text-muted);}
+.arch-connector{display:flex;justify-content:center;color:var(--text-muted);font-size:.85em;gap:4px;align-items:center;padding:2px 0;}
+.arch-parallel{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+
+@media(max-width:900px){.sidebar{display:none;}.section{padding:28px 18px;}.hero h1{font-size:1.85em;}.arch-parallel{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Multi-Agent 系统设计全解析</h1>
+  <p>从单 Agent 的根本局限，到 Supervisor 模式的工程实现；并行调度、错误降级、矛盾结论合并，字节面试三连追问全覆盖</p>
+  <div class="hero-badges">
+    <span class="badge">🏗️ Supervisor 模式</span>
+    <span class="badge">⚡ 并行执行</span>
+    <span class="badge">🛡️ 重试+降级</span>
+    <span class="badge">⚖️ 结果合并</span>
+    <span class="badge">📊 实战数据</span>
+    <span class="badge">🎤 面试答法</span>
+    <span class="badge"><a href="https://mp.weixin.qq.com/s/BEUadA_OwAVpL1srTmdbxQ" target="_blank" style="color:inherit">📖 原文链接</a></span>
+  </div>
+  <div class="theme-btns">
+    <button class="theme-btn active" onclick="setTheme('dark')">🌙 深色</button>
+    <button class="theme-btn" onclick="setTheme('light')">☀️ 浅色</button>
+  </div>
+</div>
+
+<div class="topnav-wrapper">
+  <div class="topnav-inner">
+    <span class="topnav-label">章节：</span>
+    <button class="nav-btn" onclick="goto('overview')">🗺️ 全览</button>
+    <button class="nav-btn" onclick="goto('why')">❓ 为什么需要</button>
+    <button class="nav-btn" onclick="goto('supervisor')">🏗️ Supervisor 架构</button>
+    <button class="nav-btn" onclick="goto('state')">📋 状态与路由</button>
+    <button class="nav-btn" onclick="goto('parallel')">⚡ 并行执行</button>
+    <button class="nav-btn" onclick="goto('error')">🛡️ 错误处理</button>
+    <button class="nav-btn" onclick="goto('merge')">⚖️ 结果合并</button>
+    <button class="nav-btn" onclick="goto('perf')">📊 性能对比</button>
+    <button class="nav-btn" onclick="goto('interview')">🎤 面试答法</button>
+  </div>
+</div>
+
+<div class="layout">
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-title">目录导航</div>
+  <a class="sidebar-item" onclick="goto('overview')">🗺️ 知识全览</a>
+  <a class="sidebar-item" onclick="goto('why')">❓ 为什么需要 Multi-Agent</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">上下文过长</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">只能串行</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">一个Prompt无法全能</a>
+  <a class="sidebar-item" onclick="goto('supervisor')">🏗️ Supervisor 模式架构</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('supervisor')">拓扑结构</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('supervisor')">核心设计原则</a>
+  <a class="sidebar-item" onclick="goto('state')">📋 状态定义与路由</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('state')">TypedDict 状态</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('state')">route_to_agents</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('state')">Graph 构建</a>
+  <a class="sidebar-item" onclick="goto('parallel')">⚡ 并行执行</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('parallel')">asyncio.gather 三件套</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('parallel')">ainvoke vs invoke</a>
+  <a class="sidebar-item" onclick="goto('error')">🛡️ 子 Agent 错误处理</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('error')">重试策略</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('error')">降级策略</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('error')">Supervisor 感知降级</a>
+  <a class="sidebar-item" onclick="goto('merge')">⚖️ 结果合并</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('merge')">矛盾结论处理</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('merge')">WriterAgent 实现</a>
+  <a class="sidebar-item" onclick="goto('perf')">📊 性能对比数据</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('perf')">A/B 测试结果</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('perf')">并行数量上限</a>
+  <a class="sidebar-item" onclick="goto('interview')">🎤 面试五层答法</a>
+</nav>
+
+<main class="main">
+
+<!-- ===== OVERVIEW ===== -->
+<div class="section" id="overview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent);">🗺️</div>
+    <div class="sec-titles">
+      <h2>知识全览</h2>
+      <div class="sub">字节面试三连追问 · 拓业智询银行对公风险评估项目实战</div>
+    </div>
+  </div>
+
+  <div class="flow-wrap">
+    <div class="flow-title">Multi-Agent 系统知识地图</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">
+      <div class="kp-card" style="border-color:var(--accent4);">
+        <h4 style="color:var(--accent4);">❓ 为什么需要</h4>
+        <ul>
+          <li>上下文过长 → lost in the middle</li>
+          <li>任务天然可并行但只能串行</li>
+          <li>一个 Prompt 无法全能</li>
+        </ul>
+      </div>
+      <div class="kp-card" style="border-color:var(--accent);">
+        <h4>🏗️ Supervisor 架构</h4>
+        <ul>
+          <li>决策权在 Supervisor</li>
+          <li>子 Agent 只管执行</li>
+          <li>执行后回流再决策</li>
+        </ul>
+      </div>
+      <div class="kp-card" style="border-color:var(--accent3);">
+        <h4 style="color:var(--accent3);">⚡ 并行执行</h4>
+        <ul>
+          <li>asyncio.gather</li>
+          <li>return_exceptions=True</li>
+          <li>ainvoke（非 invoke）</li>
+        </ul>
+      </div>
+      <div class="kp-card" style="border-color:#f87171;">
+        <h4 style="color:#f87171;">🛡️ 错误处理</h4>
+        <ul>
+          <li>重试：最多2次，等1s</li>
+          <li>降级：标记 degraded</li>
+          <li>流程继续，不阻塞</li>
+        </ul>
+      </div>
+      <div class="kp-card" style="border-color:var(--accent5);">
+        <h4 style="color:var(--accent5);">⚖️ 结果合并</h4>
+        <ul>
+          <li>数据分析 > 检索模块优先</li>
+          <li>矛盾点明确标注</li>
+          <li>规则写进 Prompt</li>
+        </ul>
+      </div>
+      <div class="kp-card" style="border-color:var(--accent);">
+        <h4>📊 实战数据</h4>
+        <ul>
+          <li>45s → 18s（提速 60%）</li>
+          <li>质量评分 72 → 89分</li>
+          <li>最优并行数：2-3 个</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip tip-info">
+    <strong>面试官最终判断：</strong>"你说的 Multi-Agent，只是把几个 LLM 调用摆在一起，不是真正的 Multi-Agent 系统。"——能说清楚错误处理和结果合并细节的，才是真正在生产环境跑过系统的工程型选手。
+  </div>
+</div>
+
+<!-- ===== WHY ===== -->
+<div class="section" id="why">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:var(--accent4);">❓</div>
+    <div class="sec-titles">
+      <h2>为什么需要 Multi-Agent</h2>
+      <div class="sub">单 Agent 的三大根本局限 · 拓业智询项目真实案例</div>
+    </div>
+  </div>
+  <p class="sec-desc">
+    项目背景：银行对公客户智能咨询助手，客户经理输入企业名称，系统生成贷款风险评估报告，涵盖工商信息、财务状况、行业竞争格局、宏观市场趋势、历史贷款记录五个维度。最初用单 Agent 实现，遭遇三大根本局限。
+  </p>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>🧠 局限 1：上下文过长，精度下降</h4>
+      <p>5 个维度顺序分析，上下文超 <strong style="color:var(--accent4);">30,000 token</strong>。LLM 出现"<strong>lost in the middle</strong>"现象——对位于上下文中间位置的信息，注意力显著低于开头和结尾。前两个维度分析详细，后两个越来越粗糙，甚至前后矛盾。</p>
+      <div class="tags"><span class="tag">学术现象</span><span class="tag">注意力分散</span><span class="tag">非模型能力问题</span></div>
+    </div>
+    <div class="kp-card">
+      <h4>⏱️ 局限 2：天然可并行，但只能串行</h4>
+      <p>财务分析、竞争对手分析、市场趋势分析三者间<strong>无依赖关系</strong>，完全可以同时进行。但单 Agent 的 ReAct 循环是顺序的：先做 A，再做 B，再做 C。五个维度串行执行，总耗时约 <strong style="color:var(--accent4);">45 秒</strong>，用户等待体验极差。</p>
+      <div class="tags"><span class="tag">45秒串行</span><span class="tag">无依赖可并行</span><span class="tag">体验差</span></div>
+    </div>
+    <div class="kp-card">
+      <h4>🔧 局限 3：一个 Prompt 无法全能</h4>
+      <p><strong>检索</strong>：需懂拆解查询词、构造召回策略；<strong>数据分析</strong>：需理解财务指标、识别异常；<strong>报告生成</strong>：需文字组织与结构化输出。三者在 Prompt 层面的要求不同，甚至相互冲突——一个 Prompt 不可能同时把三件事都优化到极致。</p>
+      <div class="tags"><span class="tag">专业分工</span><span class="tag">Prompt冲突</span><span class="tag">各司其职</span></div>
+    </div>
+  </div>
+
+  <div class="tip tip-success">
+    <strong>Multi-Agent 的核心出发点：分工 + 并行 + 独立上下文。</strong>每个子 Agent 独立上下文，最长不超过 8,000 token，彻底解决 lost in the middle 问题。
+  </div>
+</div>
+
+<!-- ===== SUPERVISOR ===== -->
+<div class="section" id="supervisor">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent);">🏗️</div>
+    <div class="sec-titles">
+      <h2>Supervisor 模式：核心架构设计</h2>
+      <div class="sub">生产环境最主流的 Multi-Agent 架构 · LangGraph 实现</div>
+    </div>
+  </div>
+  <p class="sec-desc">Multi-Agent 有多种架构模式，生产环境用得最多的是 Supervisor 模式。一个 Supervisor Agent 负责任务分解和协调，多个子 Agent 各司其职并行执行，最后由 WriterAgent 汇总生成报告。</p>
+
+  <!-- 架构图：原文插图 1 内容 -->
+  <div class="flow-wrap">
+    <div class="flow-title">🏗️ Multi-Agent Supervisor 模式架构（拓业智询）</div>
+
+    <div style="max-width:600px;margin:0 auto;">
+      <!-- Supervisor -->
+      <div style="background:linear-gradient(135deg,#1e6b8a,#2d6a4f);border-radius:10px;padding:14px 20px;text-align:center;margin-bottom:4px;">
+        <div style="font-weight:700;font-size:.95em;color:#fff;">Supervisor Agent</div>
+        <div style="font-size:.8em;color:rgba(255,255,255,.8);margin-top:3px;">任务分解与协调 · 决策权中枢</div>
+      </div>
+
+      <!-- 并行执行标签 + 三叉箭头 -->
+      <div style="display:flex;justify-content:center;align-items:center;gap:8px;padding:6px 0;color:var(--text-muted);font-size:.82em;">
+        <div style="height:1px;width:80px;background:var(--border);"></div>
+        <span style="padding:2px 10px;border:1px solid var(--accent);border-radius:12px;color:var(--accent);font-weight:600;">⚡ 并行执行</span>
+        <div style="height:1px;width:80px;background:var(--border);"></div>
+      </div>
+
+      <!-- 三个子 Agent -->
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:4px;">
+        <div style="background:var(--bg-card);border:1px solid #4a8fa8;border-radius:8px;padding:12px;text-align:center;">
+          <div style="font-weight:700;font-size:.85em;color:#7dd3fc;">ResearchAgent</div>
+          <div style="font-size:.76em;color:var(--text-muted);margin-top:3px;">信息检索</div>
+          <div style="font-size:.72em;color:var(--text-muted);margin-top:2px;">工商·竞争·政策</div>
+        </div>
+        <div style="background:var(--bg-card);border:2px solid var(--accent);border-radius:8px;padding:12px;text-align:center;">
+          <div style="font-weight:700;font-size:.85em;color:var(--accent);">AnalysisAgent</div>
+          <div style="font-size:.76em;color:var(--text-muted);margin-top:3px;">数据分析</div>
+          <div style="font-size:.72em;color:var(--text-muted);margin-top:2px;">财务·指标·异常</div>
+        </div>
+        <div style="background:var(--bg-card);border:1px solid #4a8fa8;border-radius:8px;padding:12px;text-align:center;">
+          <div style="font-weight:700;font-size:.85em;color:#7dd3fc;">SQLAgent</div>
+          <div style="font-size:.76em;color:var(--text-muted);margin-top:3px;">数据库查询</div>
+          <div style="font-size:.72em;color:var(--text-muted);margin-top:2px;">贷款·信用·记录</div>
+        </div>
+      </div>
+
+      <!-- 顺序合并标签 -->
+      <div style="display:flex;justify-content:center;align-items:center;gap:8px;padding:6px 0;color:var(--text-muted);font-size:.82em;">
+        <div style="height:1px;width:80px;background:var(--border);"></div>
+        <span style="padding:2px 10px;border:1px solid var(--border);border-radius:12px;color:var(--text-muted);font-weight:600;">↓ 顺序合并</span>
+        <div style="height:1px;width:80px;background:var(--border);"></div>
+      </div>
+
+      <!-- WriterAgent -->
+      <div style="background:var(--bg-card);border:1px solid var(--accent5);border-radius:10px;padding:14px 20px;text-align:center;margin-bottom:4px;">
+        <div style="font-weight:700;font-size:.92em;color:var(--accent5);">WriterAgent</div>
+        <div style="font-size:.8em;color:var(--text-muted);margin-top:3px;">报告生成 · 矛盾裁定 · 数据缺失标注</div>
+      </div>
+
+      <div style="text-align:center;color:var(--text-muted);font-size:.82em;padding:4px 0;">↓</div>
+
+      <!-- 最终报告 -->
+      <div style="background:var(--hover);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center;">
+        <span style="font-size:.88em;color:var(--text-muted);font-weight:600;">📄 最终风险评估报告</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>🎯 三大核心设计原则</h4>
+      <ul>
+        <li><strong>决策权始终在 Supervisor</strong>：子 Agent 执行完后回流 Supervisor，由 Supervisor 决定下一步</li>
+        <li><strong>子 Agent 只管执行</strong>：不负责决定下一步做什么，职责单一</li>
+        <li><strong>状态流转驱动</strong>：所有节点共享同一 State 对象，通过状态字段判断进度</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>🔧 LangGraph 核心组件</h4>
+      <ul>
+        <li><code>StateGraph</code>：围绕状态流转设计的有向图</li>
+        <li><code>TypedDict</code>：状态定义（类型检查 + 文档化）</li>
+        <li><code>add_conditional_edges</code>：条件边，实现动态路由</li>
+        <li><code>add_edge</code>：子 Agent → Supervisor 回流边</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ===== STATE ===== -->
+<div class="section" id="state">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent3);">📋</div>
+    <div class="sec-titles">
+      <h2>状态定义与路由（核心代码）</h2>
+      <div class="sub">TypedDict · route_to_agents · Graph 构建</div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>状态定义 + 条件路由</span><span class="code-lang">Python</span></div>
+    <pre><span class="kw">from</span> langgraph.graph <span class="kw">import</span> <span class="fn">StateGraph</span>, END
+<span class="kw">from</span> typing <span class="kw">import</span> TypedDict, Literal
+
+<span class="kw">class</span> <span class="fn">SupervisorState</span>(TypedDict):
+    task: str            <span class="cm"># 总任务描述</span>
+    subtasks: list[str]  <span class="cm"># 分解的子任务列表</span>
+    agent_results: dict  <span class="cm"># 各 Agent 执行结果</span>
+    final_report: str    <span class="cm"># 最终报告</span>
+    data_gaps: list[str] <span class="cm"># 降级的 Agent 列表（新增）</span>
+
+<span class="kw">def</span> <span class="fn">route_to_agents</span>(state) -> Literal[<span class="str">"research"</span>, <span class="str">"analysis"</span>, <span class="str">"writer"</span>, <span class="str">"end"</span>]:
+    <span class="cm">"""条件边：根据状态字段决定下一个节点"""</span>
+    r = state.get(<span class="str">"agent_results"</span>, {})
+    <span class="kw">if not</span> r.get(<span class="str">"research"</span>): <span class="kw">return</span> <span class="str">"research"</span>
+    <span class="kw">if not</span> r.get(<span class="str">"analysis"</span>): <span class="kw">return</span> <span class="str">"analysis"</span>
+    <span class="kw">if not</span> state.get(<span class="str">"final_report"</span>): <span class="kw">return</span> <span class="str">"writer"</span>
+    <span class="kw">return</span> <span class="str">"end"</span></pre>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>完整 Graph 构建</span><span class="code-lang">Python</span></div>
+    <pre><span class="kw">def</span> <span class="fn">build_supervisor_graph</span>():
+    graph = <span class="fn">StateGraph</span>(<span class="fn">SupervisorState</span>)
+
+    <span class="cm"># 注册所有节点</span>
+    graph.add_node(<span class="str">"supervisor"</span>, supervisor_node)
+    graph.add_node(<span class="str">"research"</span>,  research_node)
+    graph.add_node(<span class="str">"analysis"</span>,  analysis_node)
+    graph.add_node(<span class="str">"writer"</span>,    writer_node)
+
+    graph.set_entry_point(<span class="str">"supervisor"</span>)
+
+    <span class="cm"># Supervisor 根据状态条件路由到子 Agent</span>
+    graph.add_conditional_edges(
+        <span class="str">"supervisor"</span>, route_to_agents,
+        {<span class="str">"research"</span>: <span class="str">"research"</span>, <span class="str">"analysis"</span>: <span class="str">"analysis"</span>,
+         <span class="str">"writer"</span>: <span class="str">"writer"</span>, <span class="str">"end"</span>: END}
+    )
+
+    <span class="cm"># ⚠ 关键：每个子 Agent 执行后回流 Supervisor</span>
+    graph.add_edge(<span class="str">"research"</span>, <span class="str">"supervisor"</span>)
+    graph.add_edge(<span class="str">"analysis"</span>, <span class="str">"supervisor"</span>)
+    graph.add_edge(<span class="str">"writer"</span>,   <span class="str">"supervisor"</span>)
+
+    <span class="kw">return</span> graph.compile()</pre>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>💡 为什么用 TypedDict？</h4>
+      <ul>
+        <li><strong>类型检查</strong>：开发阶段发现字段拼错等低级错误</li>
+        <li><strong>文档化</strong>：state 结构即文档，新成员一眼看懂数据流向</li>
+        <li><strong>IDE 提示</strong>：自动补全，减少运行时错误</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>🔄 执行回路的关键</h4>
+      <p>每个子 Agent 执行后 <code>add_edge → supervisor</code>，由 Supervisor 再次调用 <code>route_to_agents</code> 判断下一步。这是 Supervisor 模式的核心——决策权始终集中在 Supervisor，实现真正的中央调度。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PARALLEL ===== -->
+<div class="section" id="parallel">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent3);">⚡</div>
+    <div class="sec-titles">
+      <h2>并行执行：asyncio.gather 三件套</h2>
+      <div class="sub">ainvoke + gather + return_exceptions — 缺一不可</div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>并行执行多个 Research 子任务</span><span class="code-lang">Python</span></div>
+    <pre><span class="kw">import</span> asyncio
+
+<span class="kw">async def</span> <span class="fn">parallel_research</span>(queries: list[str]) -> list[dict]:
+    <span class="cm"># ⚠ 必须用 ainvoke（异步），用 invoke 即使放进 gather 也是串行</span>
+    tasks = [research_agent.ainvoke({<span class="str">"query"</span>: q}) <span class="kw">for</span> q <span class="kw">in</span> queries]
+
+    <span class="cm"># return_exceptions=True：任一子任务失败不终止全部</span>
+    results = <span class="kw">await</span> asyncio.gather(*tasks, return_exceptions=<span class="kw">True</span>)
+
+    final = []
+    <span class="kw">for</span> i, result <span class="kw">in</span> enumerate(results):
+        <span class="kw">if isinstance</span>(result, Exception):
+            print(<span class="str">f"子任务 {i} 失败，触发降级: {result}"</span>)
+            final.append({<span class="str">"query"</span>: queries[i], <span class="str">"result"</span>: <span class="str">"检索失败，跳过"</span>})
+        <span class="kw">else</span>:
+            final.append(result)
+    <span class="kw">return</span> final</pre>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>① ainvoke 而非 invoke</h4>
+      <p>同步的 <code>invoke</code> 放进 <code>gather</code> 仍是顺序执行。只有使用异步的 <code>ainvoke</code>，<code>asyncio.gather</code> 才能真正同时发起所有协程，实现真正的并发。LangGraph/LangChain Agent 默认提供异步接口。</p>
+    </div>
+    <div class="kp-card">
+      <h4>② return_exceptions=True</h4>
+      <p>不加此参数：任一子任务抛出异常 → <strong>立刻终止所有任务</strong>，整体失败，生产环境不可接受。加上后：异常作为普通返回值放入结果列表，后续用 <code>isinstance(result, Exception)</code> 逐一处理。</p>
+    </div>
+    <div class="kp-card">
+      <h4>③ 实测性能（3个检索维度）</h4>
+      <p>顺序 <code>invoke × 3</code>：约 <strong style="color:#f87171;">24s</strong><br>并行 <code>ainvoke × 3</code>：约 <strong style="color:#34d399;">9s</strong><br>实际提速：<strong style="color:var(--accent);">2.7×</strong>（非理论 3×）</p>
+      <p style="margin-top:8px;">不是 3× 是因为有<strong>协调开销 + API 资源竞争</strong>。面试中说出这个细节，说明你真正运行过。</p>
+    </div>
+  </div>
+
+  <div class="tip tip-warn">
+    <strong>⚠ 并行上限：2-3 个子 Agent 是最优解。</strong>超过 5 个时，API Rate Limit 导致请求排队等待，总耗时反而比 3 个更长。并行越多 ≠ 越快。
+  </div>
+</div>
+
+<!-- ===== ERROR ===== -->
+<div class="section" id="error">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(248,113,113,.15);color:#f87171;">🛡️</div>
+    <div class="sec-titles">
+      <h2>子 Agent 错误处理：重试 + 降级</h2>
+      <div class="sub">两层机制缺一不可 · 核心原则：一个 Agent 失败不传染整个系统</div>
+    </div>
+  </div>
+  <p class="sec-desc">面试官追问"重试几次？等多久？重试还失败了整个任务就失败了吗？"——这是考察你的系统是否真正上线过。</p>
+
+  <!-- 错误处理流程图：原文插图 2 内容 -->
+  <div class="flow-wrap">
+    <div class="flow-title">🔄 子 Agent 错误处理流程：重试 + 降级策略</div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:0;max-width:640px;margin:0 auto;">
+
+      <!-- 子Agent执行 -->
+      <div class="flow-box" style="background:rgba(56,189,248,.1);border-color:var(--accent3);color:var(--accent3);width:160px;">子 Agent 执行</div>
+      <div class="flow-arrow">↓</div>
+
+      <!-- 成功? -->
+      <div style="display:flex;align-items:center;gap:24px;">
+        <!-- 左侧：失败路径 -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:0;margin-right:8px;">
+          <div style="color:var(--text-muted);font-size:.8em;margin-bottom:4px;">否 ↙</div>
+        </div>
+
+        <!-- 菱形判断 -->
+        <div class="flow-box" style="background:rgba(56,189,248,.1);border-color:var(--accent3);color:var(--accent3);min-width:100px;">成功？</div>
+
+        <!-- 右侧：成功路径 -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:0;margin-left:8px;">
+          <div style="color:var(--text-muted);font-size:.8em;margin-bottom:4px;">↘ 是</div>
+        </div>
+      </div>
+
+      <!-- 成功 / 失败分叉 -->
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:16px;width:100%;align-items:start;margin-top:8px;">
+
+        <!-- 失败分支 -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+          <div class="flow-box" style="background:rgba(251,146,60,.1);border-color:var(--accent4);color:var(--accent4);width:100%;text-align:center;">第几次失败？</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+              <div style="color:var(--text-muted);font-size:.78em;">1次 / 2次</div>
+              <div class="flow-box" style="background:rgba(251,146,60,.1);border-color:var(--accent4);color:var(--accent4);font-size:.8em;width:100%;text-align:center;">等待 1s<br>后重试</div>
+              <div style="color:var(--text-muted);font-size:.75em;text-align:center;">↑ 回到<br>子Agent执行</div>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+              <div style="color:var(--text-muted);font-size:.78em;">3次（全败）</div>
+              <div class="flow-box" style="background:rgba(167,139,250,.1);border-color:var(--accent5);color:var(--accent5);font-size:.8em;width:100%;text-align:center;">降级处理<br>"数据缺失"</div>
+              <div class="flow-arrow" style="font-size:.9em;">↓</div>
+              <div class="flow-box" style="background:rgba(56,189,248,.1);border-color:var(--accent3);color:var(--accent3);font-size:.77em;width:100%;text-align:center;">继续执行<br>其他 Agent</div>
+              <div class="flow-arrow" style="font-size:.9em;">↓</div>
+              <div class="flow-box" style="background:rgba(52,211,153,.1);border-color:var(--accent);color:var(--accent);font-size:.77em;width:100%;text-align:center;">Supervisor<br>汇总标注缺失</div>
+            </div>
+          </div>
+        </div>
+
+        <div style="width:2px;background:var(--border);align-self:stretch;margin:0 4px;"></div>
+
+        <!-- 成功分支 -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+          <div class="flow-box" style="background:rgba(52,211,153,.1);border-color:var(--accent);color:var(--accent);width:100%;text-align:center;">✅ 返回结果</div>
+          <p style="font-size:.8em;color:var(--text-muted);text-align:center;line-height:1.5;">status: "success"<br>data: result<br>agent: agent_name</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>带重试和降级的 Agent 执行器</span><span class="code-lang">Python</span></div>
+    <pre><span class="kw">async def</span> <span class="fn">execute_agent_with_retry</span>(
+    agent, input_data: dict, agent_name: str,
+    max_retries: int = <span class="num">2</span>,     <span class="cm"># 最多重试 2 次（共 3 次机会）</span>
+    retry_delay: float = <span class="num">1.0</span>  <span class="cm"># 每次等待 1 秒</span>
+) -> dict:
+    last_exception = <span class="kw">None</span>
+
+    <span class="kw">for</span> attempt <span class="kw">in</span> range(max_retries + <span class="num">1</span>):
+        <span class="kw">try</span>:
+            result = <span class="kw">await</span> agent.ainvoke(input_data)
+            <span class="kw">return</span> {<span class="str">"status"</span>: <span class="str">"success"</span>, <span class="str">"data"</span>: result, <span class="str">"agent"</span>: agent_name}
+        <span class="kw">except</span> Exception <span class="kw">as</span> e:
+            last_exception = e
+            <span class="kw">if</span> attempt < max_retries:
+                print(<span class="str">f"[{agent_name}] 第{attempt+1}次失败，{retry_delay}s 后重试..."</span>)
+                <span class="kw">await</span> asyncio.sleep(retry_delay)
+
+    <span class="cm"># 降级：标记 degraded，不抛异常，流程继续</span>
+    <span class="kw">return</span> {
+        <span class="str">"status"</span>:  <span class="str">"degraded"</span>,
+        <span class="str">"data"</span>:    <span class="kw">None</span>,
+        <span class="str">"agent"</span>:   agent_name,
+        <span class="str">"error"</span>:   str(last_exception),
+        <span class="str">"message"</span>: <span class="str">f"{agent_name} 数据缺失，请谨慎参考"</span>
+    }</pre>
+  </div>
+
+  <div class="tip tip-info">
+    <strong>设计哲学：</strong>宁可生成一份带"部分数据缺失"标注的报告，也不能因某个数据源超时让整个系统返回错误。客户经理拿到带注释的报告还能参考；拿到系统错误什么都做不了。<strong>降级不是妥协，是对用户体验的保护。</strong>
+  </div>
+</div>
+
+<!-- ===== MERGE ===== -->
+<div class="section" id="merge">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(167,139,250,.15);color:var(--accent5);">⚖️</div>
+    <div class="sec-titles">
+      <h2>结果合并：WriterAgent 如何处理矛盾结论</h2>
+      <div class="sub">面试官最想听的答案 · 规则必须显式化，不能让 LLM 自行决定</div>
+    </div>
+  </div>
+
+  <div class="flow-wrap">
+    <div class="flow-title">🔬 真实矛盾案例（拓业智询）</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div style="background:rgba(248,113,113,.08);border:1px solid #f87171;border-radius:10px;padding:16px;">
+        <div style="font-weight:700;color:#f87171;margin-bottom:8px;">❌ ResearchAgent（新闻检索）</div>
+        <ul style="font-size:.87em;color:var(--text-muted);margin-left:16px;line-height:1.85;">
+          <li>企业最近签了几个大合同</li>
+          <li>判断：营收<strong style="color:#fca5a5;">向好</strong></li>
+          <li>来源：公开新闻</li>
+        </ul>
+      </div>
+      <div style="background:rgba(52,211,153,.08);border:1px solid var(--accent);border-radius:10px;padding:16px;">
+        <div style="font-weight:700;color:var(--accent);margin-bottom:8px;">✅ AnalysisAgent（财务报表）</div>
+        <ul style="font-size:.87em;color:var(--text-muted);margin-left:16px;line-height:1.85;">
+          <li>应收账款周转率下降</li>
+          <li>判断：现金流<strong style="color:#6ee7b7;">紧张</strong></li>
+          <li>来源：企业财务报表（法律效力更高）</li>
+        </ul>
+      </div>
+    </div>
+    <div class="tip tip-info" style="margin-top:12px;">
+      优先级规则：<strong>数据分析模块 > 检索模块</strong>——财务报表比公开新闻更有法律效力，在贷款风险评估场景下赋予更高权重。
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>WriterAgent 合并逻辑</span><span class="code-lang">Python</span></div>
+    <pre><span class="kw">def</span> <span class="fn">writer_node</span>(state: SupervisorState) -> SupervisorState:
+    research = state[<span class="str">"agent_results"</span>].get(<span class="str">"research"</span>, {})
+    analysis = state[<span class="str">"agent_results"</span>].get(<span class="str">"analysis"</span>, {})
+    data_gaps = state.get(<span class="str">"data_gaps"</span>, [])
+
+    gap_notice = <span class="str">""</span>
+    <span class="kw">if</span> data_gaps:
+        gap_notice = <span class="str">f"\n注意：以下模块数据缺失，请谨慎参考：{', '.join(data_gaps)}"</span>
+
+    merge_prompt = <span class="str">f"""
+你是报告生成专家，基于以下分析结果生成综合报告：
+
+## 研究发现（信息检索）
+{research.get('data', '数据缺失')}
+
+## 数据分析（财务报表）
+{analysis.get('data', '数据缺失')}
+{gap_notice}
+
+规则（必须严格遵守）：
+1. 合并重复内容，保留关键信息
+2. 数据矛盾时，优先采用数据分析模块的结论
+   （财务数据比新闻检索更客观、更具法律效力）
+3. 矛盾点必须标注："研究发现与数据分析存在分歧，建议进一步核实"
+4. 生成执行摘要（3-5 条核心结论）
+5. 数据缺失处标注"[数据缺失，仅供参考]"
+"""</span>
+
+    final_report = llm.invoke(merge_prompt).content
+    <span class="kw">return</span> {**state, <span class="str">"final_report"</span>: final_report}</pre>
+  </div>
+
+  <div class="tip tip-danger">
+    <strong>⚠ 关键原则：优先级规则必须写进 Prompt，不能让 LLM 自行决定。</strong>LLM 自决意味着每次合并结果可能不一致，这在金融场景中是不可接受的——系统需要结果可预期、可审计。
+  </div>
+</div>
+
+<!-- ===== PERF ===== -->
+<div class="section" id="perf">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent);">📊</div>
+    <div class="sec-titles">
+      <h2>性能对比数据</h2>
+      <div class="sub">50 个任务 A/B 测试 · 企业贷款风险评估任务</div>
+    </div>
+  </div>
+
+  <!-- 性能对比表：原文插图 3 内容 -->
+  <div class="flow-wrap">
+    <div class="flow-title">📊 单 Agent vs Multi-Agent 性能对比（企业贷款风险评估任务）</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:25%;">指标</th>
+            <th style="width:37.5%;">单 Agent 顺序执行</th>
+            <th style="width:37.5%;" class="best-col">Multi-Agent 并行执行</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>总耗时</strong></td>
+            <td><span class="bad">45 秒</span></td>
+            <td class="best"><span class="good">18 秒</span> <span style="font-size:.82em;color:var(--text-muted);">（↓ 60%）</span></td>
+          </tr>
+          <tr>
+            <td><strong>上下文长度</strong></td>
+            <td><span class="bad">超长导致精度下降</span><br><span style="font-size:.8em;color:var(--text-muted);">32,000+ token，lost in the middle</span></td>
+            <td class="best"><span class="good">各 Agent 独立上下文</span><br><span style="font-size:.8em;color:var(--text-muted);">单个 Agent ≤ 8,000 token</span></td>
+          </tr>
+          <tr>
+            <td><strong>报告质量评分</strong><br><span style="font-size:.8em;color:var(--text-muted);">5名客户经理盲评</span></td>
+            <td><span class="bad">72 分</span></td>
+            <td class="best"><span class="good">89 分</span> <span style="font-size:.82em;color:var(--text-muted);">（↑ 23.6%）</span></td>
+          </tr>
+          <tr>
+            <td><strong>适用场景</strong></td>
+            <td>简单任务<br><span style="font-size:.8em;color:var(--text-muted);">单维度查询反而更快</span></td>
+            <td class="best"><span class="good">复杂多维分析</span><br><span style="font-size:.8em;color:var(--text-muted);">多维度并行报告生成</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="metric-grid">
+    <div class="metric-card">
+      <div class="metric-label">总耗时</div>
+      <div class="metric-before">45s</div>
+      <div class="metric-arrow">↓</div>
+      <div class="metric-after">18s</div>
+      <div class="metric-delta">提速 60%</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">上下文长度</div>
+      <div class="metric-before">32K+</div>
+      <div class="metric-arrow">↓</div>
+      <div class="metric-after">≤8K</div>
+      <div class="metric-delta">降低 75%</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">报告质量评分</div>
+      <div class="metric-before">72分</div>
+      <div class="metric-arrow">↑</div>
+      <div class="metric-after">89分</div>
+      <div class="metric-delta">提升 23.6%</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">最优并行数</div>
+      <div class="metric-after" style="font-size:2em;">2–3</div>
+      <div class="metric-delta">个子 Agent</div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">🔬 并行数量实验详情 <span class="acc-arrow">▶</span></div>
+    <div class="acc-body">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>并行 Agent 数</th><th>实际效果</th><th>原因分析</th></tr></thead>
+          <tbody>
+            <tr><td>2–3 个</td><td><span class="good">✅ 最优</span></td><td>提升最显著，协调开销小，API 资源充足</td></tr>
+            <tr><td>4–5 个</td><td><span style="color:var(--accent4);font-weight:600;">⚠ 趋于平缓</span></td><td>开始出现 LLM API 并发限速（Rate Limit）</td></tr>
+            <tr><td>6+ 个</td><td><span class="bad">❌ 反效果</span></td><td>限速导致多请求排队等待，总耗时反而超过 3 个并行</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== INTERVIEW ===== -->
+<div class="section" id="interview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(167,139,250,.15);color:var(--accent5);">🎤</div>
+    <div class="sec-titles">
+      <h2>面试五层回答框架</h2>
+      <div class="sub">能说到第五层，这道题基本稳了</div>
+    </div>
+  </div>
+  <p class="sec-desc">面试官问"你们的 Multi-Agent 架构是怎么设计的"，不要上来就讲技术细节。先给整体框架，再按层次展开。</p>
+
+  <div class="interview-box">
+    <div class="interview-step" style="border-color:var(--accent3);">
+      <div style="font-weight:700;color:var(--accent3);margin-bottom:6px;">第一层：动机（Why）</div>
+      <p style="font-size:.9em;color:var(--text-muted);">"我们做银行对公客户风险评估，单 Agent 顺序分析 5 个维度，上下文超 30K token 精度下降，45 秒响应体验差。Multi-Agent 让各维度并行，总耗时降到 18 秒，报告质量评分提升 23.6%。"</p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent);">
+      <div style="font-weight:700;color:var(--accent);margin-bottom:6px;">第二层：架构设计（What）</div>
+      <p style="font-size:.9em;color:var(--text-muted);">"LangGraph 实现 Supervisor 模式。Supervisor 负责任务分解和状态管理，三个子 Agent 并行执行，WriterAgent 汇总报告。每个子 Agent 执行后回流 Supervisor，决策权始终在 Supervisor，子 Agent 只管执行。"</p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent4);">
+      <div style="font-weight:700;color:var(--accent4);margin-bottom:6px;">第三层：错误处理（How - 健壮性）</div>
+      <p style="font-size:.9em;color:var(--text-muted);">"每个子 Agent 最多重试 2 次，等 1s。全败触发降级——标记 data_gaps，流程继续执行。WriterAgent 在缺失部分标注说明。核心原则：一个子 Agent 失败不能阻塞整个任务。"</p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent5);">
+      <div style="font-weight:700;color:var(--accent5);margin-bottom:6px;">第四层：结果合并（How - 质量）</div>
+      <p style="font-size:.9em;color:var(--text-muted);">"检索与数据分析结论矛盾时，数据分析优先（财务报表比公开新闻更有法律效力）。矛盾点明确标注建议核实。优先级规则写进 Prompt，不让 LLM 自行决定，保证每次结果一致可审计。"</p>
+    </div>
+    <div class="interview-step" style="border-color:#f87171;margin-bottom:0;">
+      <div style="font-weight:700;color:#f87171;margin-bottom:6px;">第五层：自我批判（加分项）</div>
+      <p style="font-size:.9em;color:var(--text-muted);">"并行不是越多越好。超过 5 个子 Agent 时因 API 限速，总耗时反而比 3 个更长。另外 WriterAgent 必须等所有分析完成，强顺序依赖不能并行。实战下来 2-3 个子 Agent 并行是最优平衡点。"</p>
+    </div>
+  </div>
+
+  <div class="tip tip-success">
+    大多数候选人只能说到第一层或第二层。能说到<strong>错误处理和结果合并细节</strong>的，面试官会认为你真正在生产环境跑过这个系统，而不只是看过几篇论文。
+  </div>
+
+  <div class="kp-grid" style="margin-top:18px;">
+    <div class="kp-card">
+      <h4 style="color:#f87171;">❌ 调包型选手</h4>
+      <ul>
+        <li>回答停在架构层面</li>
+        <li>没处理过真实并发故障</li>
+        <li>没设计过结果合并规则</li>
+        <li>没被 API 限速坑过</li>
+        <li>不知道 ainvoke 和 invoke 的区别</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>✅ 工程型选手</h4>
+      <ul>
+        <li>能讲清楚为什么用 Multi-Agent</li>
+        <li>知道 return_exceptions=True 的作用</li>
+        <li>有完整的重试+降级机制</li>
+        <li>结果合并规则显式化</li>
+        <li>知道并行上限，有实测数据</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+</main>
+</div>
+
+<script>
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  document.querySelectorAll('.theme-btn').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+function goto(id){
+  const el=document.getElementById(id);
+  if(el) el.scrollIntoView({behavior:'smooth'});
+}
+function toggleAcc(header){
+  const body=header.nextElementSibling;
+  const arrow=header.querySelector('.acc-arrow');
+  body.classList.toggle('open');
+  arrow.classList.toggle('open');
+}
+
+// 侧边栏高亮
+const sections=document.querySelectorAll('.section[id]');
+const items=document.querySelectorAll('.sidebar-item');
+const observer=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      items.forEach(i=>i.classList.remove('active'));
+      document.querySelectorAll(`.sidebar-item[onclick*="${e.target.id}"]`)
+        .forEach(i=>i.classList.add('active'));
+    }
+  });
+},{threshold:0.3,rootMargin:'-60px 0px -40% 0px'});
+sections.forEach(s=>observer.observe(s));
+
+// 顶部导航高亮
+const navBtns=document.querySelectorAll('.nav-btn');
+const secObserver=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{
+    if(e.isIntersecting){
+      navBtns.forEach(b=>b.classList.remove('active'));
+      document.querySelectorAll(`.nav-btn[onclick*="${e.target.id}"]`)
+        .forEach(b=>b.classList.add('active'));
+    }
+  });
+},{threshold:0.3,rootMargin:'-60px 0px -40% 0px'});
+sections.forEach(s=>secObserver.observe(s));
+</script>
+</body>
+</html>

@@ -1,0 +1,1233 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent 记忆系统全解析</title>
+<style>
+:root[data-theme="dark"] {
+  --bg:#0f172a;--bg-card:#1e293b;--bg-code:#0d1117;--bg-sidebar:#111827;
+  --text:#e2e8f0;--text-muted:#94a3b8;--text-heading:#f8fafc;
+  --border:#334155;--hover:#2d3a4f;--nav-bg:rgba(15,23,42,0.95);
+  --accent:#38bdf8;--accent2:#818cf8;--accent3:#34d399;--accent4:#fb923c;--accent5:#f472b6;
+  --hero-grad:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#0f172a 100%);
+  --sidebar-active:rgba(56,189,248,0.15);--tag-bg:rgba(56,189,248,0.1);--tag-border:rgba(56,189,248,0.25);
+  --code-key:#ff7b72;--code-fn:#d2a8ff;--code-str:#a5d6ff;--code-cm:#8b949e;--code-num:#79c0ff;
+}
+:root[data-theme="light"] {
+  --bg:#f8fafc;--bg-card:#ffffff;--bg-code:#f1f5f9;--bg-sidebar:#f1f5f9;
+  --text:#1e293b;--text-muted:#64748b;--text-heading:#0f172a;
+  --border:#e2e8f0;--hover:#f1f5f9;--nav-bg:rgba(248,250,252,0.97);
+  --accent:#0284c7;--accent2:#6d28d9;--accent3:#059669;--accent4:#ea580c;--accent5:#db2777;
+  --hero-grad:linear-gradient(135deg,#f0f9ff 0%,#e0e7ff 50%,#f0f9ff 100%);
+  --sidebar-active:rgba(2,132,199,0.1);--tag-bg:rgba(2,132,199,0.08);--tag-border:rgba(2,132,199,0.2);
+  --code-key:#b91c1c;--code-fn:#6d28d9;--code-str:#047857;--code-cm:#6b7280;--code-num:#0369a1;
+}
+:root[data-theme="auto"] {
+  --bg:#fafafa;--bg-card:#ffffff;--bg-code:#f4f4f5;--bg-sidebar:#f4f4f5;
+  --text:#18181b;--text-muted:#71717a;--text-heading:#09090b;
+  --border:#e4e4e7;--hover:#f4f4f5;--nav-bg:rgba(250,250,250,0.97);
+  --accent:#3b82f6;--accent2:#8b5cf6;--accent3:#10b981;--accent4:#f59e0b;--accent5:#ec4899;
+  --hero-grad:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 50%,#eff6ff 100%);
+  --sidebar-active:rgba(59,130,246,0.1);--tag-bg:rgba(59,130,246,0.08);--tag-border:rgba(59,130,246,0.2);
+  --code-key:#dc2626;--code-fn:#7c3aed;--code-str:#065f46;--code-cm:#6b7280;--code-num:#1d4ed8;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);line-height:1.7;scroll-behavior:smooth;transition:background .3s,color .3s;}
+a{color:var(--accent);text-decoration:none;}a:hover{opacity:.8;}
+code{font-family:'Fira Code','JetBrains Mono','Consolas',monospace;font-size:.85em;background:var(--bg-code);padding:1px 6px;border-radius:4px;border:1px solid var(--border);}
+
+.hero{text-align:center;padding:52px 20px 36px;background:var(--hero-grad);border-bottom:1px solid var(--border);}
+.hero h1{font-size:2.4em;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;font-weight:800;}
+.hero p{color:var(--text-muted);font-size:1.02em;max-width:700px;margin:0 auto 18px;}
+.hero-badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;}
+.badge{padding:4px 14px;border-radius:20px;font-size:.82em;border:1px solid var(--border);color:var(--text-muted);background:var(--bg-card);}
+.theme-btns{display:flex;gap:6px;justify-content:center;}
+.theme-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.82em;cursor:pointer;transition:all .2s;}
+.theme-btn.active,.theme-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.topnav-wrapper{position:sticky;top:0;z-index:200;background:var(--nav-bg);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:8px 12px;}
+.topnav-inner{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.topnav-label{font-size:.78em;color:var(--text-muted);font-weight:600;margin-right:4px;white-space:nowrap;}
+.nav-btn{padding:4px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.79em;cursor:pointer;white-space:nowrap;transition:all .2s;}
+.nav-btn:hover,.nav-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.layout{display:flex;max-width:1400px;margin:0 auto;}
+.sidebar{width:230px;flex-shrink:0;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto;border-right:1px solid var(--border);background:var(--bg-sidebar);padding:16px 0;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sidebar::-webkit-scrollbar{width:4px;}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.sidebar-title{font-size:.72em;font-weight:700;color:var(--text-muted);padding:0 16px 8px;text-transform:uppercase;letter-spacing:.06em;}
+.sidebar-item{display:block;padding:7px 16px;font-size:.83em;color:var(--text-muted);border-left:2px solid transparent;transition:all .18s;cursor:pointer;}
+.sidebar-item:hover{background:var(--hover);color:var(--text);}
+.sidebar-item.active{color:var(--accent);background:var(--sidebar-active);border-left-color:var(--accent);font-weight:600;}
+.sidebar-sub{padding-left:28px;font-size:.78em;}
+
+.main{flex:1;min-width:0;padding:0 0 60px;}
+.section{padding:36px 32px;border-bottom:1px solid var(--border);}
+.section:last-child{border-bottom:none;}
+.section[id]{scroll-margin-top:100px;}
+
+.sec-header{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;}
+.ch-num{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.1em;font-weight:700;flex-shrink:0;}
+.sec-titles{flex:1;}
+.sec-titles h2{font-size:1.4em;color:var(--text-heading);}
+.sec-titles .sub{font-size:.82em;color:var(--text-muted);margin-top:4px;}
+.sec-desc{color:var(--text-muted);font-size:.93em;margin-bottom:18px;line-height:1.7;}
+
+.kp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-bottom:18px;}
+.kp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;transition:border-color .2s,box-shadow .2s;}
+.kp-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.1);}
+.kp-card h4{font-size:.95em;margin-bottom:8px;color:var(--accent);}
+.kp-card p{font-size:.86em;color:var(--text-muted);line-height:1.7;}
+.kp-card ul{font-size:.85em;color:var(--text-muted);margin-left:14px;line-height:1.85;}
+
+.code-block{background:var(--bg-code);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:12px 0;}
+.code-header{padding:8px 16px;background:var(--bg-card);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:.78em;color:var(--text-muted);}
+.code-lang{background:var(--accent);color:#fff;padding:2px 8px;border-radius:4px;font-size:.85em;font-weight:600;}
+.code-block pre{padding:16px;overflow-x:auto;font-family:'Fira Code','JetBrains Mono',monospace;font-size:.84em;line-height:1.75;}
+.kw{color:var(--code-key);font-weight:600;}.fn{color:var(--code-fn);}.str{color:var(--code-str);}.cm{color:var(--code-cm);font-style:italic;}.num{color:var(--code-num);}
+
+.flow-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:22px;margin:14px 0;}
+.flow-title{font-weight:700;color:var(--accent);margin-bottom:16px;font-size:.95em;}
+.flow-row{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;}
+.flow-box{padding:10px 18px;border-radius:8px;font-size:.84em;font-weight:600;text-align:center;border:1px solid;white-space:nowrap;}
+.flow-arrow{color:var(--text-muted);font-size:1.1em;}
+.flow-group{border:2px dashed;border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:6px;}
+
+.tip{padding:14px 18px;border-radius:10px;margin:12px 0;border:1px solid;font-size:.88em;line-height:1.7;}
+.tip-info{background:var(--sidebar-active);border-color:var(--accent);}
+.tip-warn{background:rgba(251,146,60,.08);border-color:var(--accent4);color:var(--text-muted);}
+.tip-success{background:rgba(52,211,153,.08);border-color:var(--accent3);color:var(--text-muted);}
+
+.accordion{border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden;}
+.acc-header{padding:13px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:var(--bg-card);font-size:.92em;font-weight:600;color:var(--text-heading);transition:background .2s;user-select:none;}
+.acc-header:hover{background:var(--hover);}
+.acc-arrow{font-size:.7em;transition:transform .25s;color:var(--text-muted);}
+.acc-body{display:none;padding:16px 18px;background:var(--bg);border-top:1px solid var(--border);font-size:.88em;color:var(--text-muted);line-height:1.75;}
+.acc-body.open{display:block;}
+.acc-arrow.open{transform:rotate(90deg);}
+
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
+.tag{padding:3px 10px;border-radius:20px;font-size:.77em;background:var(--tag-bg);border:1px solid var(--tag-border);color:var(--accent);}
+
+.table-wrap{overflow-x:auto;margin:12px 0;}
+table{width:100%;border-collapse:collapse;font-size:.87em;}
+th{background:var(--bg-card);color:var(--text-heading);font-weight:700;padding:11px 14px;border:1px solid var(--border);text-align:left;}
+td{padding:9px 14px;border:1px solid var(--border);color:var(--text-muted);vertical-align:top;line-height:1.6;}
+tr:hover td{background:var(--hover);}
+.good{color:#34d399;font-weight:600;}.bad{color:#f87171;font-weight:600;}.best{background:rgba(52,211,153,.07);}
+th.best-col{background:rgba(52,211,153,.15);color:var(--accent3);}
+
+/* metric cards */
+.metric-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin:14px 0;}
+.metric-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;text-align:center;}
+.metric-label{font-size:.8em;color:var(--text-muted);margin-bottom:6px;}
+.metric-val{font-size:1.8em;font-weight:700;color:#34d399;}
+.metric-sub{font-size:.82em;color:var(--text-muted);margin-top:4px;}
+
+/* memory type cards */
+.mem-type-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px;margin:14px 0;}
+.mem-type-card{background:var(--bg-card);border-radius:14px;padding:20px;border:2px solid;}
+.mem-type-card h4{font-size:1em;font-weight:700;margin-bottom:10px;}
+.mem-type-card .mem-examples{font-size:.83em;color:var(--text-muted);margin-top:8px;}
+.mem-type-card .mem-badge{display:inline-block;padding:2px 10px;border-radius:20px;font-size:.76em;font-weight:600;margin-bottom:8px;}
+
+/* four-step flow (circular) */
+.step-circle-wrap{display:flex;justify-content:center;margin:20px 0;}
+.step-circle-inner{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;max-width:680px;}
+.step-item{display:flex;align-items:flex-start;gap:14px;background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:18px;flex:1 1 280px;}
+.step-num{width:46px;height:46px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.1em;font-weight:800;flex-shrink:0;}
+.step-content h4{font-size:.95em;font-weight:700;margin-bottom:6px;}
+.step-content p{font-size:.85em;color:var(--text-muted);line-height:1.65;}
+
+/* interview */
+.interview-box{background:var(--bg-card);border:2px solid var(--accent2);border-radius:14px;padding:22px;margin:16px 0;}
+.interview-step{border-left:3px solid;padding-left:16px;margin-bottom:16px;}
+
+/* arch diagram */
+.arch-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:22px;margin:14px 0;}
+.arch-layer{border:2px solid;border-radius:10px;padding:14px;margin-bottom:16px;}
+.arch-layer-title{font-weight:700;font-size:.92em;margin-bottom:10px;}
+.arch-partitions{display:flex;gap:12px;flex-wrap:wrap;}
+.arch-partition{flex:1 1 200px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:.84em;color:var(--text-muted);}
+.arch-partition strong{color:var(--text-heading);display:block;margin-bottom:4px;}
+.arch-arrows{display:flex;justify-content:space-around;margin:6px 0;flex-wrap:wrap;gap:8px;}
+.arch-arrow-item{text-align:center;font-size:.8em;color:var(--text-muted);}
+.arch-arrow-item span{display:block;font-size:1.4em;color:var(--accent4);}
+
+@media(max-width:900px){.sidebar{display:none;}.section{padding:28px 18px;}.hero h1{font-size:1.85em;}}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>Agent 记忆系统全解析</h1>
+  <p>从三种记忆类型到双层架构，搞清楚记忆存在哪、怎么检索、什么时候更新、什么时候删除</p>
+  <div class="hero-badges">
+    <span class="badge">🧠 三种记忆类型</span>
+    <span class="badge">🏗️ 双层架构</span>
+    <span class="badge">🔄 Mem0 框架</span>
+    <span class="badge">⚔️ 冲突处理</span>
+    <span class="badge">🔐 隐私合规</span>
+    <span class="badge">🎤 面试答法</span>
+    <span class="badge"><a href="https://mp.weixin.qq.com/s/Vc0xspNbH8UQ9Ue5EG5Ing" target="_blank" style="color:inherit">📖 原文链接</a></span>
+  </div>
+  <div class="theme-btns">
+    <button class="theme-btn active" onclick="setTheme('dark')">🌙 深色</button>
+    <button class="theme-btn" onclick="setTheme('light')">☀️ 浅色</button>
+    <button class="theme-btn" onclick="setTheme('auto')">🎨 混搭</button>
+  </div>
+</div>
+
+<div class="topnav-wrapper">
+  <div class="topnav-inner">
+    <span class="topnav-label">章节：</span>
+    <button class="nav-btn" onclick="goto('overview')">🗺️ 全览</button>
+    <button class="nav-btn" onclick="goto('why')">❓ 为什么需要</button>
+    <button class="nav-btn" onclick="goto('types')">🧠 三种类型</button>
+    <button class="nav-btn" onclick="goto('arch')">🏗️ 双层架构</button>
+    <button class="nav-btn" onclick="goto('mem0')">🔄 Mem0 框架</button>
+    <button class="nav-btn" onclick="goto('conflict')">⚔️ 冲突处理</button>
+    <button class="nav-btn" onclick="goto('retrieve')">🔍 检索注入</button>
+    <button class="nav-btn" onclick="goto('flow')">📋 四步流程</button>
+    <button class="nav-btn" onclick="goto('interview')">🎤 面试答法</button>
+    <button class="nav-btn" onclick="goto('vs-rag')">🆚 Memory vs RAG</button>
+    <button class="nav-btn" onclick="goto('summary')">📌 总结</button>
+  </div>
+</div>
+
+<div class="layout">
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-title">目录导航</div>
+  <a class="sidebar-item" onclick="goto('overview')">🗺️ 知识全览思维导图</a>
+  <a class="sidebar-item" onclick="goto('why')">❓ 为什么需要 Memory</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">效果数据对比</a>
+  <a class="sidebar-item" onclick="goto('types')">🧠 三种记忆类型</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('types')">语义记忆</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('types')">情节记忆</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('types')">程序性记忆</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('types')">三类对比表</a>
+  <a class="sidebar-item" onclick="goto('arch')">🏗️ 短期+长期双层架构</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('arch')">滑动窗口短期记忆</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('arch')">Milvus 分区设计</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('arch')">对话结束提取记忆</a>
+  <a class="sidebar-item" onclick="goto('mem0')">🔄 Mem0 四种操作</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('mem0')">ADD / UPDATE / DELETE / NOOP</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('mem0')">决策 Prompt 设计</a>
+  <a class="sidebar-item" onclick="goto('conflict')">⚔️ 记忆冲突处理</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('conflict')">语义去重判断</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('conflict')">TTL 过期管理</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('conflict')">被遗忘权合规</a>
+  <a class="sidebar-item" onclick="goto('retrieve')">🔍 记忆检索注入 Prompt</a>
+  <a class="sidebar-item" onclick="goto('flow')">📋 四步记忆管理流程</a>
+  <a class="sidebar-item" onclick="goto('interview')">🎤 面试五层答题框架</a>
+  <a class="sidebar-item" onclick="goto('vs-rag')">🆚 Memory vs RAG</a>
+  <a class="sidebar-item" onclick="goto('summary')">📌 核心结论</a>
+</nav>
+
+<main class="main">
+
+<!-- ===== OVERVIEW ===== -->
+<div class="section" id="overview">
+  <h2 style="color:var(--accent);margin-bottom:18px;font-size:1.3em;">🗺️ 知识全览思维导图</h2>
+
+  <div class="flow-wrap">
+    <div class="flow-title">Agent Memory 知识地图</div>
+    <svg viewBox="0 0 780 360" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,sans-serif" style="display:block;max-width:780px;margin:0 auto;">
+      <!-- center -->
+      <ellipse cx="390" cy="180" rx="82" ry="40" fill="none" stroke="#38bdf8" stroke-width="2"/>
+      <text x="390" y="175" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="700">Agent Memory</text>
+      <text x="390" y="193" text-anchor="middle" fill="#7dd3fc" font-size="10">记忆存储与管理体系</text>
+
+      <!-- branches -->
+      <!-- top: three types -->
+      <line x1="390" y1="140" x2="390" y2="58" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <!-- left top: arch -->
+      <line x1="312" y1="162" x2="178" y2="82" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <!-- left mid: mem0 -->
+      <line x1="308" y1="180" x2="118" y2="180" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <!-- left bottom: conflict -->
+      <line x1="312" y1="198" x2="178" y2="278" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <!-- right top: retrieve -->
+      <line x1="468" y1="162" x2="602" y2="82" stroke="#f472b6" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <!-- right mid: four steps -->
+      <line x1="472" y1="180" x2="662" y2="180" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <!-- right bottom: vs rag -->
+      <line x1="468" y1="198" x2="602" y2="278" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+
+      <!-- top: three memory types -->
+      <rect x="290" y="20" rx="8" ry="8" width="200" height="38" fill="none" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="390" y="35" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="600">🧠 三种记忆类型</text>
+      <text x="390" y="50" text-anchor="middle" fill="#a5b4fc" font-size="9.5">语义 / 情节 / 程序性</text>
+
+      <!-- left top: arch -->
+      <rect x="60" y="54" rx="8" ry="8" width="122" height="56" fill="none" stroke="#f87171" stroke-width="1.5"/>
+      <text x="121" y="74" text-anchor="middle" fill="#f87171" font-size="11" font-weight="600">🏗️ 双层架构</text>
+      <text x="121" y="90" text-anchor="middle" fill="#f87171" font-size="9.5">短期滑动窗口</text>
+      <text x="121" y="102" text-anchor="middle" fill="#f87171" font-size="9.5">长期向量DB分区</text>
+
+      <!-- left mid: mem0 -->
+      <rect x="12" y="156" rx="8" ry="8" width="110" height="52" fill="none" stroke="#34d399" stroke-width="1.5"/>
+      <text x="67" y="175" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">🔄 Mem0 框架</text>
+      <text x="67" y="191" text-anchor="middle" fill="#6ee7b7" font-size="9.5">ADD/UPDATE</text>
+      <text x="67" y="203" text-anchor="middle" fill="#6ee7b7" font-size="9.5">DELETE/NOOP</text>
+
+      <!-- left bottom: conflict -->
+      <rect x="60" y="254" rx="8" ry="8" width="122" height="52" fill="none" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="121" y="273" text-anchor="middle" fill="#fdba74" font-size="11" font-weight="600">⚔️ 冲突处理</text>
+      <text x="121" y="289" text-anchor="middle" fill="#fdba74" font-size="9.5">语义去重·TTL</text>
+      <text x="121" y="301" text-anchor="middle" fill="#fdba74" font-size="9.5">被遗忘权合规</text>
+
+      <!-- right top: retrieve -->
+      <rect x="598" y="54" rx="8" ry="8" width="122" height="52" fill="none" stroke="#f472b6" stroke-width="1.5"/>
+      <text x="659" y="74" text-anchor="middle" fill="#f9a8d4" font-size="11" font-weight="600">🔍 检索注入</text>
+      <text x="659" y="90" text-anchor="middle" fill="#f9a8d4" font-size="9.5">user_id过滤</text>
+      <text x="659" y="102" text-anchor="middle" fill="#f9a8d4" font-size="9.5">Top5注入Prompt</text>
+
+      <!-- right mid: four steps -->
+      <rect x="662" y="156" rx="8" ry="8" width="118" height="52" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="721" y="175" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">📋 四步流程</text>
+      <text x="721" y="191" text-anchor="middle" fill="#7dd3fc" font-size="9.5">定义·写入</text>
+      <text x="721" y="203" text-anchor="middle" fill="#7dd3fc" font-size="9.5">管理·读取</text>
+
+      <!-- right bottom: vs rag -->
+      <rect x="598" y="254" rx="8" ry="8" width="122" height="52" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="659" y="273" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="600">🆚 Memory vs RAG</text>
+      <text x="659" y="289" text-anchor="middle" fill="#fde68a" font-size="9.5">通用知识 vs</text>
+      <text x="659" y="301" text-anchor="middle" fill="#fde68a" font-size="9.5">用户专属历史</text>
+    </svg>
+  </div>
+
+  <!-- Four-step circular flow from image 1 -->
+  <div class="flow-wrap" style="margin-top:16px;">
+    <div class="flow-title">Agent 记忆管理四步循环流程</div>
+    <svg viewBox="0 0 540 280" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,sans-serif" style="display:block;max-width:540px;margin:0 auto;">
+      <!-- Step 1: 定义 (top) -->
+      <circle cx="270" cy="58" r="52" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
+      <text x="270" y="48" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">Step 1</text>
+      <text x="270" y="64" text-anchor="middle" fill="#7dd3fc" font-size="15" font-weight="800">定义</text>
+      <text x="270" y="80" text-anchor="middle" fill="#94a3b8" font-size="9.5">确定哪些信息</text>
+      <text x="270" y="93" text-anchor="middle" fill="#94a3b8" font-size="9.5">值得记忆</text>
+
+      <!-- Step 2: 写入 (right) -->
+      <circle cx="440" cy="160" r="52" fill="none" stroke="#34d399" stroke-width="2.5"/>
+      <text x="440" y="150" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">Step 2</text>
+      <text x="440" y="166" text-anchor="middle" fill="#6ee7b7" font-size="15" font-weight="800">写入</text>
+      <text x="440" y="182" text-anchor="middle" fill="#94a3b8" font-size="9.5">LLM提取记忆点</text>
+      <text x="440" y="195" text-anchor="middle" fill="#94a3b8" font-size="9.5">分类存储</text>
+
+      <!-- Step 3: 管理 (bottom) -->
+      <circle cx="270" cy="245" r="52" fill="none" stroke="#fb923c" stroke-width="2.5"/>
+      <text x="270" y="235" text-anchor="middle" fill="#fb923c" font-size="11" font-weight="600">Step 3</text>
+      <text x="270" y="251" text-anchor="middle" fill="#fdba74" font-size="15" font-weight="800">管理</text>
+      <text x="270" y="267" text-anchor="middle" fill="#94a3b8" font-size="9.5">ADD/UPDATE/DELETE/NOOP</text>
+
+      <!-- Step 4: 读取 (left) -->
+      <circle cx="100" cy="160" r="52" fill="none" stroke="#818cf8" stroke-width="2.5"/>
+      <text x="100" y="150" text-anchor="middle" fill="#818cf8" font-size="11" font-weight="600">Step 4</text>
+      <text x="100" y="166" text-anchor="middle" fill="#a5b4fc" font-size="15" font-weight="800">读取</text>
+      <text x="100" y="182" text-anchor="middle" fill="#94a3b8" font-size="9.5">检索注入</text>
+      <text x="100" y="195" text-anchor="middle" fill="#94a3b8" font-size="9.5">Prompt</text>
+
+      <!-- Arrows: 1→2, 2→3, 3→4, 4→1 -->
+      <path d="M 316 88 Q 400 100 418 112" fill="none" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+      <path d="M 420 210 Q 400 255 335 258" fill="none" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+      <path d="M 205 258 Q 140 255 118 210" fill="none" stroke="#fb923c" stroke-width="2" marker-end="url(#arrowOrange)"/>
+      <path d="M 118 112 Q 140 100 224 88" fill="none" stroke="#818cf8" stroke-width="2" marker-end="url(#arrowPurple)"/>
+
+      <defs>
+        <marker id="arrowBlue" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#38bdf8"/>
+        </marker>
+        <marker id="arrowGreen" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#34d399"/>
+        </marker>
+        <marker id="arrowOrange" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#fb923c"/>
+        </marker>
+        <marker id="arrowPurple" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+          <path d="M0,0 L8,4 L0,8 Z" fill="#818cf8"/>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+</div>
+
+<!-- ===== WHY ===== -->
+<div class="section" id="why">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent);">❓</div>
+    <div class="sec-titles">
+      <h2>为什么 Agent 需要 Memory？</h2>
+      <div class="sub">银行智能咨询助手"拓业智询"的落地实践</div>
+    </div>
+  </div>
+  <p class="sec-desc">
+    在银行对公客户智能咨询场景中，客户需求复杂、决策周期长，同一个项目往往要咨询多次。如果 AI 每次都"失忆"，客户每次都要重新介绍自己，体验极差。Memory 不是锦上添花，是 Agent 落地的基础能力。
+  </p>
+
+  <div class="metric-grid">
+    <div class="metric-card">
+      <div class="metric-label">用户满意度提升</div>
+      <div class="metric-val">+23%</div>
+      <div class="metric-sub">有 Memory vs 无 Memory</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">平均对话轮次减少</div>
+      <div class="metric-val">-2.1 轮</div>
+      <div class="metric-sub">有效减少重复信息输入</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">无 Memory 时冗余轮次</div>
+      <div class="metric-val">3~4 轮</div>
+      <div class="metric-sub">用户需重新介绍需求</div>
+    </div>
+  </div>
+
+  <div class="tip tip-info">
+    💡 <strong>Memory 的本质：</strong>不是把所有对话记录存起来，而是一套结构化的信息管理体系——<strong>哪些信息值得记、怎么存、怎么取、怎么更新、怎么删</strong>。
+  </div>
+</div>
+
+<!-- ===== THREE TYPES ===== -->
+<div class="section" id="types">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(129,140,248,.15);color:var(--accent2);">🧠</div>
+    <div class="sec-titles">
+      <h2>认知科学视角：三种记忆类型</h2>
+      <div class="sub">对照认知科学框架，Agent 记忆分三类，对应完全不同的存储与检索策略</div>
+    </div>
+  </div>
+
+  <div class="mem-type-grid">
+    <div class="mem-type-card" style="border-color:var(--accent);">
+      <span class="mem-badge" style="background:rgba(56,189,248,.12);color:var(--accent);">语义记忆 Semantic</span>
+      <h4 style="color:var(--accent);">通用世界知识</h4>
+      <p style="font-size:.85em;color:var(--text-muted);">不依附特定时间和人物，对所有用户共享，更新频率低。</p>
+      <div class="mem-examples">
+        <strong style="color:var(--text-heading);font-size:.82em;">示例：</strong><br>
+        · 金融产品说明与条款<br>
+        · 监管政策、利率基准<br>
+        · 常见业务问答<br>
+        <br>
+        <strong style="color:var(--text-heading);font-size:.82em;">存储：</strong> 共享知识库向量DB，按内容语义检索<br>
+        <strong style="color:var(--text-heading);font-size:.82em;">检索：</strong> 语义搜索，无需 user_id 过滤
+      </div>
+    </div>
+    <div class="mem-type-card" style="border-color:var(--accent3);">
+      <span class="mem-badge" style="background:rgba(52,211,153,.12);color:var(--accent3);">情节记忆 Episodic</span>
+      <h4 style="color:var(--accent3);">用户专属历史事件</h4>
+      <p style="font-size:.85em;color:var(--text-muted);">与时间、用户 ID 强绑定，更新频率高，产生"认识你"的感知。</p>
+      <div class="mem-examples">
+        <strong style="color:var(--text-heading);font-size:.82em;">示例：</strong><br>
+        · 用户明确表示不接受高风险产品<br>
+        · 企业注册资本 5000 万，属中型客户<br>
+        · 公司准备做跨境业务<br>
+        <br>
+        <strong style="color:var(--text-heading);font-size:.82em;">存储：</strong> 用户专属向量DB，按 user_id 隔离<br>
+        <strong style="color:var(--text-heading);font-size:.82em;">检索：</strong> 先按 user_id 过滤，再语义匹配
+      </div>
+    </div>
+    <div class="mem-type-card" style="border-color:var(--accent4);">
+      <span class="mem-badge" style="background:rgba(251,146,60,.12);color:var(--accent4);">程序性记忆 Procedural</span>
+      <h4 style="color:var(--accent4);">操作流程与行为规则</h4>
+      <p style="font-size:.85em;color:var(--text-muted);">"怎么做"而非"知道什么"，固化为系统 Prompt，无需检索。</p>
+      <div class="mem-examples">
+        <strong style="color:var(--text-heading);font-size:.82em;">示例：</strong><br>
+        · 处理理赔咨询时先查保单状态<br>
+        · 高净值客户优先推荐私行产品线<br>
+        · 首次咨询先确认企业性质和注册地<br>
+        <br>
+        <strong style="color:var(--text-heading);font-size:.82em;">存储：</strong> 系统 Prompt 配置文件<br>
+        <strong style="color:var(--text-heading);font-size:.82em;">检索：</strong> 每次对话自动注入，无需检索
+      </div>
+    </div>
+  </div>
+
+  <!-- Three types comparison table from image 3 -->
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>维度</th>
+          <th style="color:var(--accent);">语义记忆</th>
+          <th style="color:var(--accent3);">情节记忆</th>
+          <th style="color:var(--accent4);">程序性记忆</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>含义</strong></td>
+          <td>通用知识</td>
+          <td>具体事件</td>
+          <td>操作流程</td>
+        </tr>
+        <tr>
+          <td><strong>示例</strong></td>
+          <td>保险产品知识</td>
+          <td>用户咨询记录</td>
+          <td>处理标准流程</td>
+        </tr>
+        <tr>
+          <td><strong>存储位置</strong></td>
+          <td>知识库向量 DB</td>
+          <td>用户专属向量 DB</td>
+          <td>系统 Prompt</td>
+        </tr>
+        <tr>
+          <td><strong>更新频率</strong></td>
+          <td class="good">低</td>
+          <td class="bad">高</td>
+          <td>中</td>
+        </tr>
+        <tr>
+          <td><strong>检索方式</strong></td>
+          <td>语义检索</td>
+          <td>用户ID + 语义</td>
+          <td>直接注入</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="tip tip-warn">
+    ⚠️ <strong>常见坑：</strong>把三种记忆类型混在一起处理，比如把程序性规则也存入向量库用语义检索，或者用户专属情节记忆没有 user_id 隔离，导致用户之间信息污染。
+  </div>
+</div>
+
+<!-- ===== ARCH ===== -->
+<div class="section" id="arch">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(248,113,113,.15);color:#f87171;">🏗️</div>
+    <div class="sec-titles">
+      <h2>短期记忆 + 长期记忆双层架构</h2>
+      <div class="sub">时效性维度的分类：当前对话 vs 跨会话持久化</div>
+    </div>
+  </div>
+
+  <!-- Dual-layer architecture diagram from image 2 -->
+  <div class="arch-wrap">
+    <div class="arch-layer" style="border-color:var(--accent);">
+      <div class="arch-layer-title" style="color:var(--accent);">短期记忆（当前对话窗口）</div>
+      <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:12px;text-align:center;font-size:.88em;color:var(--text-muted);">
+        最近 10 轮对话消息 &nbsp;|&nbsp; 滑动窗口机制
+      </div>
+    </div>
+    <div class="arch-arrows">
+      <div class="arch-arrow-item">
+        <span>↑</span>
+        注入上下文<br>检索长期记忆<br><em>新对话开始</em>
+      </div>
+      <div class="arch-arrow-item">
+        <span>↓</span>
+        对话结束<br>提取重要信息<br><em>写入长期记忆</em>
+      </div>
+    </div>
+    <div class="arch-layer" style="border-color:var(--accent3);">
+      <div class="arch-layer-title" style="color:var(--accent3);">长期记忆（向量数据库 Milvus）</div>
+      <div class="arch-partitions">
+        <div class="arch-partition">
+          <strong>语义记忆分区</strong>
+          user_id = "global"，对所有用户共享，按内容语义检索
+        </div>
+        <div class="arch-partition">
+          <strong>情节记忆分区</strong>
+          user_id 绑定具体用户，检索时必须带 user_id 过滤条件，按 user_id 隔离
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ShortTermMemory code -->
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>💻 ShortTermMemory 滑动窗口实现</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>短期记忆 — 滑动窗口管理</span><span class="code-lang">Python</span></div>
+        <pre><span class="kw">class</span> <span class="fn">ShortTermMemory</span>:
+    <span class="kw">def</span> <span class="fn">__init__</span>(<span class="kw">self</span>, window_size: <span class="fn">int</span> = <span class="num">10</span>):
+        <span class="kw">self</span>.window_size = window_size
+        <span class="kw">self</span>.messages = []
+
+    <span class="kw">def</span> <span class="fn">add_message</span>(<span class="kw">self</span>, role: <span class="fn">str</span>, content: <span class="fn">str</span>):
+        <span class="kw">self</span>.messages.append({<span class="str">"role"</span>: role, <span class="str">"content"</span>: content})
+        <span class="cm"># 超出窗口大小则移除最早的消息</span>
+        <span class="kw">if</span> <span class="fn">len</span>(<span class="kw">self</span>.messages) > <span class="kw">self</span>.window_size * <span class="num">2</span>:
+            <span class="kw">self</span>.messages = <span class="kw">self</span>.messages[-<span class="kw">self</span>.window_size * <span class="num">2</span>:]
+
+    <span class="kw">def</span> <span class="fn">get_context</span>(<span class="kw">self</span>) -> <span class="fn">list</span>:
+        <span class="kw">return</span> <span class="kw">self</span>.messages</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Milvus schema code -->
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>🗄️ Milvus 长期记忆集合 Schema 设计</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>长期记忆 — Milvus 集合设计（支持TTL与软删除）</span><span class="code-lang">Python</span></div>
+        <pre><span class="cm"># Milvus集合设计</span>
+schema = {
+    <span class="str">"collection_name"</span>: <span class="str">"agent_memory"</span>,
+    <span class="str">"fields"</span>: [
+        {<span class="str">"name"</span>: <span class="str">"memory_id"</span>,   <span class="str">"type"</span>: <span class="str">"VARCHAR"</span>, <span class="str">"max_length"</span>: <span class="num">64</span>},
+        {<span class="str">"name"</span>: <span class="str">"user_id"</span>,     <span class="str">"type"</span>: <span class="str">"VARCHAR"</span>, <span class="str">"max_length"</span>: <span class="num">64</span>},
+        {<span class="str">"name"</span>: <span class="str">"memory_type"</span>, <span class="str">"type"</span>: <span class="str">"VARCHAR"</span>, <span class="str">"max_length"</span>: <span class="num">32</span>},
+        <span class="cm"># semantic / episodic</span>
+        {<span class="str">"name"</span>: <span class="str">"content"</span>,     <span class="str">"type"</span>: <span class="str">"VARCHAR"</span>, <span class="str">"max_length"</span>: <span class="num">2048</span>},
+        {<span class="str">"name"</span>: <span class="str">"embedding"</span>,   <span class="str">"type"</span>: <span class="str">"FLOAT_VECTOR"</span>, <span class="str">"dim"</span>: <span class="num">1536</span>},
+        {<span class="str">"name"</span>: <span class="str">"created_at"</span>,  <span class="str">"type"</span>: <span class="str">"INT64"</span>},   <span class="cm"># Unix timestamp</span>
+        {<span class="str">"name"</span>: <span class="str">"ttl"</span>,         <span class="str">"type"</span>: <span class="str">"INT64"</span>},   <span class="cm"># -1 永久</span>
+        {<span class="str">"name"</span>: <span class="str">"is_deleted"</span>,  <span class="str">"type"</span>: <span class="str">"BOOL"</span>}    <span class="cm"># 软删除标记</span>
+    ]
+}</pre>
+      </div>
+      <div class="tip tip-info" style="margin-top:8px;">
+        <strong>分区设计解决两个核心问题：</strong><br>
+        1. <strong>隔离性</strong>：用户A不会检索到用户B的记忆<br>
+        2. <strong>性能</strong>：先按 user_id 过滤再做向量检索，检索范围大幅缩小
+      </div>
+    </div>
+  </div>
+
+  <!-- Memory extraction code -->
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📤 对话结束后的记忆提取 Prompt</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>记忆提取 — LLM 从对话中提取值得保存的信息</span><span class="code-lang">Python</span></div>
+        <pre>MEMORY_EXTRACTION_PROMPT = <span class="str">"""
+你是一个记忆提取助手。请从以下对话中提取值得长期记忆的信息。
+
+只提取以下类型的信息：
+1. 用户明确表达的偏好（如风险偏好、产品偏好）
+2. 用户的基本信息（企业规模、行业、注册地等）
+3. 用户的重要决策或需求变化
+4. 对未来咨询有参考价值的关键事件
+
+不要提取：普通问答内容、系统的标准回复、临时性闲聊
+
+对话内容：{conversation}
+
+请以JSON格式输出，每条记忆包含：
+content（内容）、memory_type（episodic/semantic）
+"""</span>
+
+<span class="kw">async def</span> <span class="fn">extract_memories</span>(conversation: <span class="fn">list</span>, user_id: <span class="fn">str</span>) -> <span class="fn">list</span>:
+    prompt = MEMORY_EXTRACTION_PROMPT.<span class="fn">format</span>(
+        conversation=<span class="str">"\n"</span>.<span class="fn">join</span>([
+            <span class="fn">f</span><span class="str">"{m['role']}: {m['content']}"</span> <span class="kw">for</span> m <span class="kw">in</span> conversation
+        ])
+    )
+    response = <span class="kw">await</span> llm.<span class="fn">ainvoke</span>(prompt)
+    memories = json.<span class="fn">loads</span>(response.content)
+    <span class="kw">return</span> memories</pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MEM0 ===== -->
+<div class="section" id="mem0">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent3);">🔄</div>
+    <div class="sec-titles">
+      <h2>Mem0 框架：四种记忆操作</h2>
+      <div class="sub">每次写入前，用 LLM 比较语义关系，决定 ADD / UPDATE / DELETE / NOOP</div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card" style="border-color:var(--accent3);">
+      <h4 style="color:var(--accent3);">➕ ADD — 新增</h4>
+      <p>全新信息，现有记忆中没有相关内容，直接追加一条新记录。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent);">
+      <h4 style="color:var(--accent);">✏️ UPDATE — 更新</h4>
+      <p>新信息是对某条现有记忆的更新（同一实体，但信息发生变化），替换旧记录。</p>
+    </div>
+    <div class="kp-card" style="border-color:#f87171;">
+      <h4 style="color:#f87171;">🗑️ DELETE — 删除</h4>
+      <p>新信息表明某条现有记忆已经失效（如用户注销账户），标记为已删除。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--text-muted);">
+      <h4 style="color:var(--text-muted);">⏭️ NOOP — 不操作</h4>
+      <p>新信息与现有记忆完全一致，无需重复写入。系统自动判断，节省存储。</p>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>💻 Mem0 接口调用示例</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>Mem0 四种操作 API</span><span class="code-lang">Python</span></div>
+        <pre><span class="kw">from</span> mem0 <span class="kw">import</span> Memory
+
+memory = <span class="fn">Memory</span>()
+
+<span class="cm"># ADD：新增记忆（全新信息）</span>
+memory.<span class="fn">add</span>(
+    <span class="str">"用户偏好低风险产品，不接受股票类投资"</span>,
+    user_id=<span class="str">"user_001"</span>
+)
+
+<span class="cm"># UPDATE：更新记忆（信息发生变化）</span>
+memory.<span class="fn">update</span>(
+    memory_id=<span class="str">"mem_xxx"</span>,
+    data=<span class="str">"用户已升级为VIP客户，授信额度从50万提升到200万"</span>
+)
+
+<span class="cm"># DELETE：删除记忆（信息已过期或不再有效）</span>
+memory.<span class="fn">delete</span>(memory_id=<span class="str">"mem_xxx"</span>)  <span class="cm"># 如用户注销账户后</span>
+
+<span class="cm"># NOOP：不操作（信息已存在，内容一致）</span>
+<span class="cm"># 系统自动判断，不需要手动调用</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>🤖 Mem0 核心决策 Prompt 设计</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>写入前 LLM 决策 — 判断 ADD/UPDATE/DELETE/NOOP</span><span class="code-lang">Python</span></div>
+        <pre>MEMORY_DECISION_PROMPT = <span class="str">"""
+你是一个记忆管理助手。请判断以下新信息与现有记忆的关系，决定操作类型。
+
+新信息：{new_info}
+
+现有记忆（相关度最高的5条）：
+{existing_memories}
+
+请判断：
+- ADD：新信息是全新的，现有记忆中没有相关内容
+- UPDATE：新信息是对某条现有记忆的更新（同一实体，信息变化了）
+- DELETE：新信息表明某条现有记忆已经失效
+- NOOP：新信息与现有记忆完全一致，无需操作
+
+输出JSON格式：
+{
+  "action": "ADD/UPDATE/DELETE/NOOP",
+  "target_memory_id": "如果是UPDATE/DELETE则填写目标ID",
+  "reason": "判断理由"
+}
+"""</span></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== CONFLICT ===== -->
+<div class="section" id="conflict">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:var(--accent4);">⚔️</div>
+    <div class="sec-titles">
+      <h2>面试官追问的核心：记忆冲突怎么处理？</h2>
+      <div class="sub">"用户上周说有两个孩子，这周说有三个孩子，怎么处理？"</div>
+    </div>
+  </div>
+
+  <div class="tip tip-warn">
+    ⚠️ <strong>经典面试陷阱：</strong>"用户上周说有两个孩子，这周说有三个孩子" — 如果直接追加，记忆库里会出现相互矛盾的两条信息，导致 LLM 答非所问。正确做法是用语义相似度检测，判断为同一实体更新后执行 UPDATE。
+  </div>
+
+  <!-- Method 1: semantic dedup -->
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>方案一：语义去重判断（相似度阈值 0.85）</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>check_memory_conflict — 余弦相似度 + LLM二次确认</span><span class="code-lang">Python</span></div>
+        <pre><span class="kw">async def</span> <span class="fn">check_memory_conflict</span>(
+    new_memory: <span class="fn">str</span>,
+    existing_memories: <span class="fn">list</span>,
+    similarity_threshold: <span class="fn">float</span> = <span class="num">0.85</span>
+) -> <span class="fn">dict</span>:
+    <span class="str">"""检查新记忆是否与现有记忆冲突"""</span>
+    <span class="kw">if not</span> existing_memories:
+        <span class="kw">return</span> {<span class="str">"action"</span>: <span class="str">"ADD"</span>, <span class="str">"conflict_memory_id"</span>: <span class="kw">None</span>}
+
+    new_embedding = <span class="kw">await</span> embedder.<span class="fn">aembed_query</span>(new_memory)
+
+    <span class="kw">for</span> mem <span class="kw">in</span> existing_memories:
+        similarity = <span class="fn">cosine_similarity</span>(new_embedding, mem[<span class="str">"embedding"</span>])
+
+        <span class="kw">if</span> similarity > similarity_threshold:
+            <span class="cm"># 相似度高，判断为同一实体——需要更新</span>
+            is_update = <span class="kw">await</span> <span class="fn">llm_confirm_update</span>(new_memory, mem[<span class="str">"content"</span>])
+            <span class="kw">if</span> is_update:
+                <span class="kw">return</span> {
+                    <span class="str">"action"</span>: <span class="str">"UPDATE"</span>,
+                    <span class="str">"conflict_memory_id"</span>: mem[<span class="str">"memory_id"</span>]
+                }
+
+    <span class="kw">return</span> {<span class="str">"action"</span>: <span class="str">"ADD"</span>, <span class="str">"conflict_memory_id"</span>: <span class="kw">None</span>}</pre>
+      </div>
+      <p style="font-size:.86em;color:var(--text-muted);margin-top:8px;">"用户有两个孩子"和"用户有三个孩子"语义相似度很高（都是关于孩子数量的描述），触发 UPDATE 而非 ADD，避免矛盾并存。</p>
+    </div>
+  </div>
+
+  <!-- Method 2: TTL -->
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>方案二：记忆过期 TTL 管理（有时效性的信息自动清理）</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>add_memory_with_ttl + cleanup_expired_memories</span><span class="code-lang">Python</span></div>
+        <pre><span class="kw">def</span> <span class="fn">add_memory_with_ttl</span>(
+    content: <span class="fn">str</span>, user_id: <span class="fn">str</span>, ttl_days: <span class="fn">int</span> = <span class="num">-1</span>
+):
+    ttl_timestamp = <span class="num">-1</span>
+    <span class="kw">if</span> ttl_days > <span class="num">0</span>:
+        ttl_timestamp = <span class="fn">int</span>(time.<span class="fn">time</span>()) + ttl_days * <span class="num">86400</span>
+    memory_record = {
+        <span class="str">"memory_id"</span>: <span class="fn">str</span>(uuid.<span class="fn">uuid4</span>()),
+        <span class="str">"user_id"</span>: user_id,
+        <span class="str">"content"</span>: content,
+        <span class="str">"created_at"</span>: <span class="fn">int</span>(time.<span class="fn">time</span>()),
+        <span class="str">"ttl"</span>: ttl_timestamp,
+        <span class="str">"is_deleted"</span>: <span class="kw">False</span>
+    }
+    milvus_client.<span class="fn">insert</span>(<span class="str">"agent_memory"</span>, memory_record)
+
+<span class="cm"># 示例：本月预算信息，有效期30天</span>
+<span class="fn">add_memory_with_ttl</span>(
+    content=<span class="str">"用户本月可用于理财的预算为5万元"</span>,
+    user_id=<span class="str">"user_001"</span>,
+    ttl_days=<span class="num">30</span>
+)
+
+<span class="cm"># 定时清理任务（每天运行）</span>
+<span class="kw">async def</span> <span class="fn">cleanup_expired_memories</span>():
+    current_time = <span class="fn">int</span>(time.<span class="fn">time</span>())
+    expired = milvus_client.<span class="fn">query</span>(
+        collection_name=<span class="str">"agent_memory"</span>,
+        filter=<span class="fn">f</span><span class="str">"ttl > 0 && ttl &lt; {current_time} && is_deleted == false"</span>
+    )
+    <span class="kw">for</span> mem <span class="kw">in</span> expired:
+        milvus_client.<span class="fn">update</span>(
+            collection_name=<span class="str">"agent_memory"</span>,
+            filter=<span class="fn">f</span><span class="str">"memory_id == '{mem['memory_id']}'"</span>,
+            data={<span class="str">"is_deleted"</span>: <span class="kw">True</span>}
+        )</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- Method 3: forget right -->
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>方案三：隐私合规与"被遗忘权"（软删除 + 审计日志）</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>forget_user — GDPR/个保法合规实现</span><span class="code-lang">Python</span></div>
+        <pre><span class="kw">async def</span> <span class="fn">forget_user</span>(user_id: <span class="fn">str</span>, operator: <span class="fn">str</span>, reason: <span class="fn">str</span>):
+    <span class="str">"""软删除用户的所有记忆，保留审计日志"""</span>
+    <span class="cm"># 1. 标记所有记忆为已删除（业务查询完全屏蔽）</span>
+    milvus_client.<span class="fn">update</span>(
+        collection_name=<span class="str">"agent_memory"</span>,
+        filter=<span class="fn">f</span><span class="str">"user_id == '{user_id}' && is_deleted == false"</span>,
+        data={<span class="str">"is_deleted"</span>: <span class="kw">True</span>}
+    )
+    <span class="cm"># 2. 写入审计日志（不删除，用于合规审查）</span>
+    audit_log = {
+        <span class="str">"operation"</span>: <span class="str">"USER_FORGET"</span>,
+        <span class="str">"user_id"</span>: user_id,   <span class="cm"># 保留user_id用于审计</span>
+        <span class="str">"operator"</span>: operator,
+        <span class="str">"reason"</span>: reason,
+        <span class="str">"timestamp"</span>: <span class="fn">int</span>(time.<span class="fn">time</span>())
+    }
+    audit_db.<span class="fn">insert</span>(audit_log)
+    <span class="kw">return</span> {<span class="str">"status"</span>: <span class="str">"success"</span>}</pre>
+      </div>
+      <div class="tip tip-info" style="margin-top:8px;">
+        审计日志本身不删除——监管机构有权审查数据处理记录，但实际用户数据通过 <code>is_deleted</code> 标记在业务查询中完全屏蔽。
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== RETRIEVE ===== -->
+<div class="section" id="retrieve">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(244,114,182,.15);color:var(--accent5);">🔍</div>
+    <div class="sec-titles">
+      <h2>记忆检索：如何把记忆注入 Prompt</h2>
+      <div class="sub">先按 user_id 过滤，再语义检索 Top5，格式化后注入系统 Prompt</div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>retrieve_memory + chat — 完整记忆注入流程</span><span class="code-lang">Python</span></div>
+    <pre><span class="kw">async def</span> <span class="fn">retrieve_memory</span>(query: <span class="fn">str</span>, user_id: <span class="fn">str</span>) -> <span class="fn">str</span>:
+    <span class="str">"""检索相关历史记忆，返回格式化的Prompt片段"""</span>
+    <span class="cm"># 第一步：先过滤user_id，再做语义检索</span>
+    relevant_memories = memory.<span class="fn">search</span>(
+        query=query,
+        user_id=user_id,
+        limit=<span class="num">5</span>   <span class="cm"># 根据Prompt长度预算调整(3~8条)</span>
+    )
+    <span class="kw">if not</span> relevant_memories:
+        <span class="kw">return</span> <span class="str">""</span>
+
+    <span class="cm"># 第二步：格式化，带时间戳</span>
+    memory_context = <span class="str">"\n"</span>.<span class="fn">join</span>([
+        <span class="fn">f</span><span class="str">"- {m['memory']} (记录于{m['created_at']})"</span>
+        <span class="kw">for</span> m <span class="kw">in</span> relevant_memories
+    ])
+    <span class="kw">return</span> <span class="fn">f</span><span class="str">"""
+【用户历史信息】
+以下是该用户的历史偏好和关键信息，请在回答时参考：
+{memory_context}
+"""</span>
+
+<span class="kw">async def</span> <span class="fn">chat</span>(user_message: <span class="fn">str</span>, user_id: <span class="fn">str</span>):
+    <span class="cm"># 检索相关记忆</span>
+    memory_context = <span class="kw">await</span> <span class="fn">retrieve_memory</span>(user_message, user_id)
+
+    <span class="cm"># 构建完整系统Prompt</span>
+    system_prompt = BASE_SYSTEM_PROMPT
+    <span class="kw">if</span> memory_context:
+        system_prompt += <span class="str">"\n\n"</span> + memory_context
+
+    <span class="cm"># 调用LLM</span>
+    response = <span class="kw">await</span> llm.<span class="fn">ainvoke</span>(
+        messages=[
+            {<span class="str">"role"</span>: <span class="str">"system"</span>, <span class="str">"content"</span>: system_prompt},
+            *short_term_memory.<span class="fn">get_context</span>(),
+            {<span class="str">"role"</span>: <span class="str">"user"</span>, <span class="str">"content"</span>: user_message}
+        ]
+    )
+    <span class="cm"># 更新短期记忆</span>
+    short_term_memory.<span class="fn">add_message</span>(<span class="str">"user"</span>, user_message)
+    short_term_memory.<span class="fn">add_message</span>(<span class="str">"assistant"</span>, response.content)
+    <span class="kw">return</span> response.content</pre>
+  </div>
+
+  <div class="kp-grid" style="margin-top:14px;">
+    <div class="kp-card">
+      <h4>⚠️ 细节一：user_id 过滤优先</h4>
+      <p>检索时必须先按 user_id 过滤，再做向量相似度计算。不过滤会导致不同用户的信息相互污染，也是严重的隐私问题。</p>
+    </div>
+    <div class="kp-card">
+      <h4>⚙️ 细节二：limit 根据预算调整</h4>
+      <p>limit=5 不是固定值。上下文窗口紧张时减少到 3 条；问题复杂、需要更多背景时增加到 8 条。</p>
+    </div>
+    <div class="kp-card">
+      <h4>🕐 细节三：记忆带时间戳</h4>
+      <p>格式化时附上记录时间，让 LLM 知道这条信息是什么时候记录的，方便判断信息的时效性。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== FLOW ===== -->
+<div class="section" id="flow">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent);">📋</div>
+    <div class="sec-titles">
+      <h2>四步记忆管理流程</h2>
+      <div class="sub">Define → Write → Manage → Read，构成消费记忆与产生记忆的完整闭环</div>
+    </div>
+  </div>
+
+  <div class="step-circle-wrap">
+    <div class="step-circle-inner">
+      <div class="step-item">
+        <div class="step-num" style="background:rgba(56,189,248,.2);color:var(--accent);">1</div>
+        <div class="step-content">
+          <h4 style="color:var(--accent);">Define（定义）</h4>
+          <p>明确哪些信息值得记忆。聚焦在用户偏好、基本信息、重要决策、关键事件。"今天天气真好"不值得记，"公司明年计划做出口业务"值得记。</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-num" style="background:rgba(52,211,153,.2);color:var(--accent3);">2</div>
+        <div class="step-content">
+          <h4 style="color:var(--accent3);">Write（写入）</h4>
+          <p>用 LLM 从对话中提取记忆点，按类型分类后写入对应存储：情节记忆→向量DB（绑定user_id）；语义记忆→共享知识库；程序性记忆→系统Prompt配置。</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-num" style="background:rgba(251,146,60,.2);color:var(--accent4);">3</div>
+        <div class="step-content">
+          <h4 style="color:var(--accent4);">Manage（管理）</h4>
+          <p>写入前做冲突检测：语义相似度 &gt; 0.85 且内容有变化 → UPDATE；新信息使旧记忆失效 → DELETE；全新信息 → ADD；内容一致 → NOOP。</p>
+        </div>
+      </div>
+      <div class="step-item">
+        <div class="step-num" style="background:rgba(129,140,248,.2);color:var(--accent2);">4</div>
+        <div class="step-content">
+          <h4 style="color:var(--accent2);">Read（读取）</h4>
+          <p>每次对话开始：①先检索长期记忆（Top5）②格式化注入系统Prompt ③拼接短期记忆（最近N轮）④发送 LLM 生成回答。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip tip-success">
+    ✅ 这四步构成一个闭环：每次对话<strong>既消费记忆</strong>（Read步骤），<strong>又产生新的记忆</strong>（Write步骤），系统随着使用不断积累对用户的理解。
+  </div>
+</div>
+
+<!-- ===== INTERVIEW ===== -->
+<div class="section" id="interview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(129,140,248,.15);color:var(--accent2);">🎤</div>
+    <div class="sec-titles">
+      <h2>面试怎么答 Agent Memory 设计？</h2>
+      <div class="sub">五层递进框架，覆盖面试官所有可能的追问角度</div>
+    </div>
+  </div>
+
+  <div class="interview-box">
+    <div class="interview-step" style="border-color:var(--accent);">
+      <strong style="color:var(--accent);">第一层：分类</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "我们把记忆分三类，参考认知科学的语义记忆、情节记忆、程序性记忆。语义记忆是通用知识，对所有用户共享，存知识库；情节记忆是用户专属的历史信息，按用户ID隔离存储；程序性记忆是操作规则，直接固化为系统Prompt。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent3);">
+      <strong style="color:var(--accent3);">第二层：架构</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "架构上分短期和长期两层。短期记忆是当前对话的上下文窗口，用滑动窗口保留最近10轮；长期记忆存在向量数据库里，我们用Milvus，按用户ID分区，支持语义检索。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent4);">
+      <strong style="color:var(--accent4);">第三层：管理</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "写入时用Mem0框架的四种操作——ADD/UPDATE/DELETE/NOOP，写入前先做语义去重，比较新信息和现有记忆的相似度，超过0.85判断为同一实体需要更新，避免同一信息的矛盾版本并存。时效性信息加TTL字段，定时清理。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent2);">
+      <strong style="color:var(--accent2);">第四层：检索</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "每次对话开始时，先按用户ID过滤，再做向量相似度检索，取相关度最高的5条，格式化后注入系统Prompt。检索结果带时间戳，让LLM感知信息时效性。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent5);margin-bottom:0;">
+      <strong style="color:var(--accent5);">第五层：合规</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "金融场景下还要考虑被遗忘权，实现方式是软删除加审计日志——业务查询屏蔽已删除记忆，但审计日志保留用于合规审查，满足GDPR和个人信息保护法的要求。"
+      </p>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📝 高频追问：如何处理记忆冲突（孩子数量变化）？</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p>当用户信息前后矛盾时，核心判断逻辑是：</p>
+      <ul style="margin:10px 0 0 16px;line-height:2;">
+        <li>先对新信息和现有记忆做 embedding，计算余弦相似度</li>
+        <li>相似度 &gt; 0.85（同一实体描述）且内容有变化 → 执行 <strong>UPDATE</strong>，用新信息替换旧信息</li>
+        <li>再用 LLM 二次确认"是否真的是同一实体的更新"，避免误判</li>
+        <li>如果两者描述的是不同实体（如同名词语），则 <strong>ADD</strong> 追加</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📝 高频追问：向量库里有多少条记忆？全量检索还是按用户过滤？</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p>不能全量检索——这既是性能问题，也是隐私问题。正确做法：</p>
+      <ul style="margin:10px 0 0 16px;line-height:2;">
+        <li>Milvus 的向量检索支持 <strong>标量过滤 + 向量搜索</strong> 的混合查询</li>
+        <li>先用 <code>user_id == 'xxx'</code> 过滤，把检索范围缩小到当前用户的记忆</li>
+        <li>再在过滤后的子集内做近似最近邻（ANN）检索，取 Top5</li>
+        <li>条数取决于 Prompt 长度预算，通常 3~8 条</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ===== VS RAG ===== -->
+<div class="section" id="vs-rag">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,191,36,.15);color:#fbbf24;">🆚</div>
+    <div class="sec-titles">
+      <h2>一个常见误区：Memory ≠ RAG</h2>
+      <div class="sub">两者都用向量检索，但目的、数据、隔离方式完全不同</div>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>维度</th>
+          <th style="color:var(--accent);">RAG</th>
+          <th style="color:var(--accent3);">Agent Memory</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>检索对象</strong></td>
+          <td>通用文档、知识库内容</td>
+          <td>用户专属的历史记忆</td>
+        </tr>
+        <tr>
+          <td><strong>回答的问题</strong></td>
+          <td>"世界知道什么"</td>
+          <td>"我知道关于这个用户什么"</td>
+        </tr>
+        <tr>
+          <td><strong>用户隔离</strong></td>
+          <td>通常不需要，共享知识</td>
+          <td>必须按 user_id 隔离</td>
+        </tr>
+        <tr>
+          <td><strong>更新方式</strong></td>
+          <td>更新文档索引</td>
+          <td>ADD/UPDATE/DELETE/NOOP 决策</td>
+        </tr>
+        <tr>
+          <td><strong>触发时机</strong></td>
+          <td>每次对话都可能触发</td>
+          <td>对话结束后提取，下次对话注入</td>
+        </tr>
+        <tr class="best">
+          <td><strong>在"拓业智询"中的分工</strong></td>
+          <td class="good">问产品知识 → RAG 检索产品库</td>
+          <td class="good">问历史方案 → Memory 检索用户记录</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="tip tip-info">
+    💡 两者并不互斥，在实际系统中往往同时存在：RAG 负责通用知识检索，Memory 负责个性化历史信息注入，共同构成完整的上下文增强。
+  </div>
+</div>
+
+<!-- ===== SUMMARY ===== -->
+<div class="section" id="summary">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent);">📌</div>
+    <div class="sec-titles">
+      <h2>核心结论</h2>
+      <div class="sub">三个维度，四个问题，一套完整的 Memory 设计体系</div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card" style="border-color:var(--accent);">
+      <h4>维度一：分类</h4>
+      <p>区分语义记忆（通用知识）、情节记忆（用户专属历史）、程序性记忆（操作规则），对应完全不同的存储位置和检索策略，混在一起处理是最常见的坑。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent3);">
+      <h4>维度二：架构</h4>
+      <p>短期记忆用滑动窗口管理当前对话（最近N轮），长期记忆用向量数据库按 user_id 分区存储，对话结束时 LLM 提取关键信息写入长期记忆。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent4);">
+      <h4>维度三：管理</h4>
+      <p>写入时做冲突检测（ADD/UPDATE/DELETE/NOOP），过期信息用 TTL 自动清理，用户注销时软删除保留审计日志满足合规要求。</p>
+    </div>
+  </div>
+
+  <!-- cheatsheet -->
+  <div class="flow-wrap" style="margin-top:18px;">
+    <div class="flow-title">📋 Agent Memory 核心参数速查表</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>参数 / 决策</th><th>推荐值 / 方案</th><th>说明</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>短期记忆窗口大小</td><td>10 轮对话</td><td>每轮含 user + assistant 共 20 条消息</td></tr>
+          <tr><td>长期记忆检索条数 limit</td><td>5 条（3~8 动态调整）</td><td>根据 Prompt 长度预算调整</td></tr>
+          <tr><td>语义去重相似度阈值</td><td>0.85</td><td>超过阈值判断为同一实体，执行 UPDATE</td></tr>
+          <tr><td>情节记忆存储</td><td>Milvus，user_id 分区</td><td>先过滤 user_id 再做向量检索</td></tr>
+          <tr><td>TTL 时效性信息有效期</td><td>场景决定（如月度预算 30 天）</td><td>-1 表示永久，&gt;0 表示有效天数</td></tr>
+          <tr><td>被遗忘权实现</td><td>软删除 + 审计日志</td><td>is_deleted=True 屏蔽业务查询，日志保留合规</td></tr>
+          <tr><td>记忆提取时机</td><td>对话结束后异步执行</td><td>避免阻塞实时对话响应</td></tr>
+          <tr><td>开源框架</td><td>Mem0</td><td>ADD/UPDATE/DELETE/NOOP 四种操作</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tags">
+    <span class="tag">Agent Memory</span>
+    <span class="tag">语义记忆</span>
+    <span class="tag">情节记忆</span>
+    <span class="tag">程序性记忆</span>
+    <span class="tag">Milvus</span>
+    <span class="tag">Mem0</span>
+    <span class="tag">ADD/UPDATE/DELETE/NOOP</span>
+    <span class="tag">短期记忆</span>
+    <span class="tag">长期记忆</span>
+    <span class="tag">被遗忘权</span>
+    <span class="tag">TTL</span>
+    <span class="tag">user_id隔离</span>
+    <span class="tag">吴师兄学大模型</span>
+  </div>
+</div>
+
+</main>
+</div>
+
+<script>
+function setTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+function goto(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function toggleAcc(header) {
+  const body = header.nextElementSibling;
+  const arrow = header.querySelector('.acc-arrow');
+  body.classList.toggle('open');
+  arrow.classList.toggle('open');
+}
+
+// Sidebar scroll tracking
+const sectionIds = ['overview','why','types','arch','mem0','conflict','retrieve','flow','interview','vs-rag','summary'];
+const sidebarItems = document.querySelectorAll('.sidebar-item');
+
+function updateSidebar() {
+  let current = sectionIds[0];
+  for (const id of sectionIds) {
+    const el = document.getElementById(id);
+    if (el && el.getBoundingClientRect().top <= 160) current = id;
+  }
+  sidebarItems.forEach(item => {
+    item.classList.remove('active');
+    if (item.getAttribute('onclick') && item.getAttribute('onclick').includes("'" + current + "'")) {
+      item.classList.add('active');
+    }
+  });
+}
+window.addEventListener('scroll', updateSidebar, {passive: true});
+updateSidebar();
+</script>
+</body>
+</html>
