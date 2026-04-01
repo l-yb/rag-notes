@@ -8,13 +8,13 @@
 
 | 文件名 | 主题 | 描述 |
 |-------|------|------|
-| 0204-模型抢跑调用工具.html | 模型工具调用 | 关于模型抢跑调用工具的技术解析 |
-| 0326-混合检索BM25+RRF全解析.html | 混合检索 | BM25与RRF混合检索策略的详细解析 |
-| 0328-MultiAgent系统设计.html | 多智能体系统 | MultiAgent系统的设计原理和实践 |
-| 0328-RAG系统Prompt工程全解析.html | RAG Prompt工程 | RAG系统中Prompt设计的详细指南，包括System Prompt和User Prompt的分工、强约束写法等 |
-| 0330-RAG系统Badcase运营闭环.html | RAG系统运营 | RAG系统Badcase的识别、分析和优化闭环 |
-| 0331-CodeInterpreter安全设计.html | Code Interpreter安全 | Code Interpreter的安全设计和最佳实践 |
-| 0401-Agent记忆系统全解析.html | Agent记忆系统 | Agent记忆系统的设计原理和实现方法 |
+| [0204-模型抢跑调用工具.html](SeniorWu/0204-模型抢跑调用工具.html) | 模型工具调用 | 关于模型抢跑调用工具的技术解析 |
+| [0326-混合检索BM25+RRF全解析.html](SeniorWu/0326-混合检索BM25+RRF全解析.html) | 混合检索 | BM25与RRF混合检索策略的详细解析 |
+| [0328-MultiAgent系统设计.html](SeniorWu/0328-MultiAgent系统设计.html) | 多智能体系统 | MultiAgent系统的设计原理和实践 |
+| [0328-RAG系统Prompt工程全解析.html](SeniorWu/0328-RAG系统Prompt工程全解析.html) | RAG Prompt工程 | RAG系统中Prompt设计的详细指南，包括System Prompt和User Prompt的分工、强约束写法等 |
+| [0330-RAG系统Badcase运营闭环.html](SeniorWu/0330-RAG系统Badcase运营闭环.html) | RAG系统运营 | RAG系统Badcase的识别、分析和优化闭环 |
+| [0331-CodeInterpreter安全设计.html](SeniorWu/0331-CodeInterpreter安全设计.html) | Code Interpreter安全 | Code Interpreter的安全设计和最佳实践 |
+| [0401-Agent记忆系统全解析.html](SeniorWu/0401-Agent记忆系统全解析.html) | Agent记忆系统 | Agent记忆系统的设计原理和实现方法 |
 
 ## 内容特点
 
