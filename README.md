@@ -1,6 +1,8 @@
 # RAG Notes
 
 这是一个关于检索增强生成（Retrieval-Augmented Generation, RAG）和相关AI技术的学习笔记仓库，包含了多个主题的详细解析和实践指南。
+### github站点链接: https://l-yb.github.io/rag-notes
+### github源码仓库: https://github.com/l-yb/rag-notes.git
 
 ## 项目结构
 
