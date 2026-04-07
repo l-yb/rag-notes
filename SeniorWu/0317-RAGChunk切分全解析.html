@@ -1,0 +1,1067 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG Chunk 切分全解析</title>
+<style>
+:root[data-theme="dark"] {
+  --bg:#0f172a;--bg-card:#1e293b;--bg-code:#0d1117;--bg-sidebar:#111827;
+  --text:#e2e8f0;--text-muted:#94a3b8;--text-heading:#f8fafc;
+  --border:#334155;--hover:#2d3a4f;--nav-bg:rgba(15,23,42,0.95);
+  --accent:#38bdf8;--accent2:#818cf8;--accent3:#34d399;--accent4:#fb923c;--accent5:#f472b6;
+  --hero-grad:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#0f172a 100%);
+  --sidebar-active:rgba(56,189,248,0.15);--tag-bg:rgba(56,189,248,0.1);--tag-border:rgba(56,189,248,0.25);
+  --code-key:#ff7b72;--code-fn:#d2a8ff;--code-str:#a5d6ff;--code-cm:#8b949e;--code-num:#79c0ff;
+}
+:root[data-theme="light"] {
+  --bg:#f8fafc;--bg-card:#ffffff;--bg-code:#f1f5f9;--bg-sidebar:#f1f5f9;
+  --text:#1e293b;--text-muted:#64748b;--text-heading:#0f172a;
+  --border:#e2e8f0;--hover:#f1f5f9;--nav-bg:rgba(248,250,252,0.97);
+  --accent:#0284c7;--accent2:#6d28d9;--accent3:#059669;--accent4:#ea580c;--accent5:#db2777;
+  --hero-grad:linear-gradient(135deg,#f0f9ff 0%,#e0e7ff 50%,#f0f9ff 100%);
+  --sidebar-active:rgba(2,132,199,0.1);--tag-bg:rgba(2,132,199,0.08);--tag-border:rgba(2,132,199,0.2);
+  --code-key:#b91c1c;--code-fn:#6d28d9;--code-str:#047857;--code-cm:#6b7280;--code-num:#0369a1;
+}
+:root[data-theme="auto"] {
+  --bg:#fafafa;--bg-card:#ffffff;--bg-code:#f4f4f5;--bg-sidebar:#f4f4f5;
+  --text:#18181b;--text-muted:#71717a;--text-heading:#09090b;
+  --border:#e4e4e7;--hover:#f4f4f5;--nav-bg:rgba(250,250,250,0.97);
+  --accent:#3b82f6;--accent2:#8b5cf6;--accent3:#10b981;--accent4:#f59e0b;--accent5:#ec4899;
+  --hero-grad:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 50%,#eff6ff 100%);
+  --sidebar-active:rgba(59,130,246,0.1);--tag-bg:rgba(59,130,246,0.08);--tag-border:rgba(59,130,246,0.2);
+  --code-key:#dc2626;--code-fn:#7c3aed;--code-str:#065f46;--code-cm:#6b7280;--code-num:#1d4ed8;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);line-height:1.7;scroll-behavior:smooth;transition:background .3s,color .3s;}
+a{color:var(--accent);text-decoration:none;}a:hover{opacity:.8;}
+code{font-family:'Fira Code','JetBrains Mono','Consolas',monospace;font-size:.85em;background:var(--bg-code);padding:1px 6px;border-radius:4px;border:1px solid var(--border);}
+
+.hero{text-align:center;padding:52px 20px 36px;background:var(--hero-grad);border-bottom:1px solid var(--border);}
+.hero h1{font-size:2.4em;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;font-weight:800;}
+.hero p{color:var(--text-muted);font-size:1.02em;max-width:700px;margin:0 auto 18px;}
+.hero-badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;}
+.badge{padding:4px 14px;border-radius:20px;font-size:.82em;border:1px solid var(--border);color:var(--text-muted);background:var(--bg-card);}
+.theme-btns{display:flex;gap:6px;justify-content:center;}
+.theme-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.82em;cursor:pointer;transition:all .2s;}
+.theme-btn.active,.theme-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.topnav-wrapper{position:sticky;top:0;z-index:200;background:var(--nav-bg);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:8px 12px;}
+.topnav-inner{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.topnav-label{font-size:.78em;color:var(--text-muted);font-weight:600;margin-right:4px;white-space:nowrap;}
+.nav-btn{padding:4px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.79em;cursor:pointer;white-space:nowrap;transition:all .2s;}
+.nav-btn:hover,.nav-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.layout{display:flex;max-width:1400px;margin:0 auto;}
+.sidebar{width:230px;flex-shrink:0;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto;border-right:1px solid var(--border);background:var(--bg-sidebar);padding:16px 0;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sidebar::-webkit-scrollbar{width:4px;}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.sidebar-title{font-size:.72em;font-weight:700;color:var(--text-muted);padding:0 16px 8px;text-transform:uppercase;letter-spacing:.06em;}
+.sidebar-item{display:block;padding:7px 16px;font-size:.83em;color:var(--text-muted);border-left:2px solid transparent;transition:all .18s;cursor:pointer;}
+.sidebar-item:hover{background:var(--hover);color:var(--text);}
+.sidebar-item.active{color:var(--accent);background:var(--sidebar-active);border-left-color:var(--accent);font-weight:600;}
+.sidebar-sub{padding-left:28px;font-size:.78em;}
+
+.main{flex:1;min-width:0;padding:0 0 60px;}
+.section{padding:36px 32px;border-bottom:1px solid var(--border);}
+.section:last-child{border-bottom:none;}
+.section[id]{scroll-margin-top:100px;}
+
+.sec-header{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;}
+.ch-num{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.1em;font-weight:700;flex-shrink:0;}
+.sec-titles{flex:1;}
+.sec-titles h2{font-size:1.4em;color:var(--text-heading);}
+.sec-titles .sub{font-size:.82em;color:var(--text-muted);margin-top:4px;}
+.sec-desc{color:var(--text-muted);font-size:.93em;margin-bottom:18px;line-height:1.7;}
+
+.kp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-bottom:18px;}
+.kp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;transition:border-color .2s,box-shadow .2s;}
+.kp-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.1);}
+.kp-card h4{font-size:.95em;margin-bottom:8px;color:var(--accent);}
+.kp-card p,.kp-card li{font-size:.88em;color:var(--text-muted);line-height:1.7;}
+.kp-card ul{padding-left:16px;}
+
+.code-block{background:var(--bg-code);border:1px solid var(--border);border-radius:10px;margin:14px 0;overflow:hidden;}
+.code-header{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--border);font-size:.78em;color:var(--text-muted);}
+.code-header .lang-tag{background:var(--tag-bg);border:1px solid var(--tag-border);border-radius:6px;padding:2px 8px;font-size:.82em;color:var(--accent);}
+.code-body{padding:16px;overflow-x:auto;font-family:'Fira Code','JetBrains Mono','Consolas',monospace;font-size:.84em;line-height:1.7;}
+.code-body .k{color:var(--code-key);}
+.code-body .fn{color:var(--code-fn);}
+.code-body .s{color:var(--code-str);}
+.code-body .cm{color:var(--code-cm);font-style:italic;}
+.code-body .n{color:var(--code-num);}
+.code-body .cl{color:#ffa657;}
+
+.acc-item{border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden;}
+.acc-head{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;cursor:pointer;font-size:.92em;font-weight:600;color:var(--text-heading);background:var(--bg-card);transition:background .15s;}
+.acc-head:hover{background:var(--hover);}
+.acc-head .arrow{transition:transform .25s;color:var(--text-muted);font-size:.85em;}
+.acc-body{padding:14px 16px;font-size:.88em;color:var(--text-muted);display:none;background:var(--bg);border-top:1px solid var(--border);line-height:1.75;}
+.acc-item.open .acc-body{display:block;}
+.acc-item.open .arrow{transform:rotate(180deg);}
+
+.tip{display:flex;gap:10px;padding:12px 16px;border-radius:10px;margin:12px 0;font-size:.88em;}
+.tip-info{background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.2);color:var(--text);}
+.tip-warn{background:rgba(251,146,60,.08);border:1px solid rgba(251,146,60,.2);color:var(--text);}
+.tip-success{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);color:var(--text);}
+.tip-danger{background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.2);color:var(--text);}
+.tip-icon{font-size:1.1em;flex-shrink:0;margin-top:1px;}
+
+.table-wrap{overflow-x:auto;margin:14px 0;}
+.table-wrap table{width:100%;border-collapse:collapse;font-size:.86em;}
+.table-wrap th{background:var(--bg-card);color:var(--text-heading);font-weight:700;padding:9px 14px;text-align:left;border-bottom:2px solid var(--border);white-space:nowrap;}
+.table-wrap td{padding:8px 14px;border-bottom:1px solid var(--border);color:var(--text-muted);vertical-align:top;}
+.table-wrap tr:hover td{background:var(--hover);}
+.table-wrap .hl{color:var(--text);font-weight:600;}
+.table-wrap .good{color:var(--accent3);}
+.table-wrap .bad{color:#f87171;}
+.table-wrap .mid{color:var(--accent4);}
+
+.flow-wrap{display:flex;flex-wrap:wrap;gap:12px;margin:14px 0;align-items:center;}
+.step-item{display:flex;align-items:flex-start;gap:12px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:16px;flex:1;min-width:200px;transition:border-color .2s;}
+.step-item:hover{border-color:var(--accent);}
+.step-num{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.9em;flex-shrink:0;}
+.step-body h5{font-size:.9em;color:var(--text-heading);margin-bottom:4px;}
+.step-body p{font-size:.82em;color:var(--text-muted);line-height:1.6;}
+.flow-arrow{color:var(--text-muted);font-size:1.4em;flex-shrink:0;}
+
+.interview-box{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-top:14px;}
+.interview-box .ib-head{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,rgba(56,189,248,.06),rgba(129,140,248,.06));}
+.interview-box .ib-head h3{font-size:1.05em;color:var(--text-heading);}
+.interview-box .ib-body{padding:18px 20px;}
+.interview-layer{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);}
+.interview-layer:last-child{border-bottom:none;}
+.il-tag{padding:4px 10px;border-radius:6px;font-size:.76em;font-weight:700;white-space:nowrap;flex-shrink:0;}
+.il-content{flex:1;}
+.il-content strong{display:block;font-size:.88em;color:var(--text-heading);margin-bottom:3px;}
+.il-content span{font-size:.83em;color:var(--text-muted);line-height:1.65;}
+
+.answer-block{background:var(--bg-code);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-top:14px;font-size:.88em;color:var(--text);line-height:1.85;border-left:3px solid var(--accent);}
+.answer-block .ans-label{font-size:.75em;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;}
+
+.svg-wrap{width:100%;overflow-x:auto;margin:14px 0;}
+svg{max-width:100%;height:auto;}
+
+/* Version evolution cards */
+.ver-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px;margin:14px 0;}
+.ver-card{border-radius:12px;padding:18px;border:1px solid var(--border);position:relative;overflow:hidden;}
+.ver-card.v1{border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.05);}
+.ver-card.v2{border-color:rgba(251,191,36,.35);background:rgba(251,191,36,.05);}
+.ver-card.v3{border-color:rgba(52,211,153,.35);background:rgba(52,211,153,.05);}
+.ver-label{display:inline-block;padding:3px 10px;border-radius:6px;font-size:.78em;font-weight:700;margin-bottom:10px;}
+.ver-card.v1 .ver-label{background:rgba(248,113,113,.2);color:#f87171;}
+.ver-card.v2 .ver-label{background:rgba(251,191,36,.2);color:#fbbf24;}
+.ver-card.v3 .ver-label{background:rgba(52,211,153,.2);color:#34d399;}
+.ver-card h4{font-size:.98em;color:var(--text-heading);margin-bottom:6px;}
+.ver-card p{font-size:.85em;color:var(--text-muted);line-height:1.65;}
+.ver-result{margin-top:10px;padding:8px 12px;border-radius:8px;font-size:.84em;}
+.ver-card.v1 .ver-result{background:rgba(248,113,113,.1);color:#f87171;}
+.ver-card.v2 .ver-result{background:rgba(251,191,36,.1);color:#fbbf24;}
+.ver-card.v3 .ver-result{background:rgba(52,211,153,.1);color:#34d399;}
+.ver-delta{position:absolute;top:14px;right:14px;font-size:.8em;font-weight:700;}
+.ver-card.v2 .ver-delta{color:#fbbf24;}
+.ver-card.v3 .ver-delta{color:#34d399;}
+.ver-cross{position:absolute;top:12px;right:12px;font-size:1.4em;color:#f87171;opacity:.5;}
+
+/* Pitfall cards */
+.pit-list{display:flex;flex-direction:column;gap:10px;margin:14px 0;}
+.pit-item{display:flex;align-items:center;gap:0;border-radius:10px;overflow:hidden;border:1px solid var(--border);}
+.pit-prob{flex:1;padding:13px 16px;background:rgba(248,113,113,.08);border-right:1px solid var(--border);}
+.pit-prob h5{font-size:.88em;color:#f87171;font-weight:600;margin-bottom:2px;}
+.pit-prob p{font-size:.82em;color:var(--text-muted);}
+.pit-arrow{padding:0 12px;color:var(--text-muted);font-size:1.2em;flex-shrink:0;background:var(--bg-card);}
+.pit-sol{flex:1;padding:13px 16px;background:rgba(52,211,153,.06);}
+.pit-sol h5{font-size:.88em;color:var(--accent3);font-weight:600;margin-bottom:2px;}
+.pit-sol p{font-size:.82em;color:var(--text-muted);}
+.pit-footer{text-align:center;padding:12px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:10px;margin-top:10px;font-size:.88em;color:#fbbf24;font-weight:600;}
+
+/* Chunk structure diagram */
+.chunk-diagram{display:flex;gap:18px;align-items:flex-start;margin:14px 0;flex-wrap:wrap;}
+.chunk-box{flex:1.5;min-width:280px;background:var(--bg-card);border:2px solid var(--border);border-radius:12px;overflow:hidden;}
+.chunk-box-head{padding:10px 14px;font-size:.82em;font-weight:700;color:var(--text-muted);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;}
+.chunk-content-block{padding:14px;border-bottom:1px solid var(--border);font-size:.84em;color:var(--text-muted);font-style:italic;line-height:1.6;}
+.chunk-meta-block{padding:14px;}
+.meta-row{display:flex;align-items:center;justify-content:space-between;padding:4px 0;font-size:.82em;font-family:'Fira Code',monospace;}
+.meta-key{color:var(--text-muted);}
+.meta-val{color:var(--accent);}
+.meta-tag{padding:2px 8px;border-radius:5px;font-size:.78em;font-weight:700;margin-left:8px;}
+.meta-tag.answer{background:rgba(56,189,248,.15);color:var(--accent);}
+.meta-tag.weight{background:rgba(251,146,60,.15);color:var(--accent4);}
+.meta-tag.ctx{background:rgba(52,211,153,.15);color:var(--accent3);}
+.meta-row.highlighted-blue{background:rgba(56,189,248,.08);border-radius:6px;padding:6px 8px;}
+.meta-row.highlighted-orange{background:rgba(251,146,60,.08);border-radius:6px;padding:6px 8px;}
+.meta-row.highlighted-green{background:rgba(52,211,153,.08);border-radius:6px;padding:6px 8px;}
+.chunk-usecases{flex:1;min-width:180px;display:flex;flex-direction:column;gap:10px;justify-content:center;}
+.use-case{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+.use-case h5{font-size:.82em;font-weight:700;color:var(--accent2);margin-bottom:4px;}
+.use-case p{font-size:.8em;color:var(--text-muted);}
+
+/* Overlap table highlight */
+.overlap-hl{background:rgba(52,211,153,.08);border-left:3px solid var(--accent3);}
+
+/* Cheatsheet */
+.cheat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin:14px 0;}
+.cheat-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.cheat-head{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;font-size:.85em;font-weight:700;color:var(--text-heading);}
+.cheat-body{padding:12px 14px;}
+.cheat-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border);font-size:.83em;}
+.cheat-row:last-child{border-bottom:none;}
+.cheat-param{color:var(--text-muted);}
+.cheat-val{color:var(--accent);font-family:'Fira Code',monospace;font-weight:600;}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>RAG Chunk 切分全解析</h1>
+  <p>从固定长度到语义感知——三代方案演进、四步切分流程、五大踩坑与解法</p>
+  <div class="hero-badges">
+    <span class="badge">🔗 <a href="https://mp.weixin.qq.com/s/Rjm4kpKifyVyH27k_FWStQ" target="_blank">公众号原文</a></span>
+    <span class="badge">✂️ Chunk 切分</span>
+    <span class="badge">📊 召回率 67%→91%</span>
+    <span class="badge">🧠 语义感知 V3</span>
+    <span class="badge">🏦 保险文档实战</span>
+  </div>
+  <div class="theme-btns">
+    <button class="theme-btn active" onclick="setTheme('dark')">🌙 暗色</button>
+    <button class="theme-btn" onclick="setTheme('light')">☀️ 亮色</button>
+    <button class="theme-btn" onclick="setTheme('auto')">🖥 自动</button>
+  </div>
+</div>
+
+<div class="topnav-wrapper">
+  <div class="topnav-inner">
+    <span class="topnav-label">📍 跳转：</span>
+    <button class="nav-btn" onclick="scrollTo('s-overview')">知识图谱</button>
+    <button class="nav-btn" onclick="scrollTo('s-evolution')">三代演进</button>
+    <button class="nav-btn" onclick="scrollTo('s-flow')">四步流程</button>
+    <button class="nav-btn" onclick="scrollTo('s-structure')">Chunk 结构</button>
+    <button class="nav-btn" onclick="scrollTo('s-special')">特殊元素</button>
+    <button class="nav-btn" onclick="scrollTo('s-pitfalls')">五大坑</button>
+    <button class="nav-btn" onclick="scrollTo('s-code')">核心代码</button>
+    <button class="nav-btn" onclick="scrollTo('s-interview')">面试框架</button>
+    <button class="nav-btn" onclick="scrollTo('s-cheatsheet')">速查表</button>
+  </div>
+</div>
+
+<div class="layout">
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-title">目录</div>
+  <a class="sidebar-item" onclick="scrollTo('s-overview')">🗺 知识图谱</a>
+  <a class="sidebar-item" onclick="scrollTo('s-evolution')">🚀 三代演进</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-evolution')">V1 固定长度</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-evolution')">V2 句子边界</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-evolution')">V3 语义感知</a>
+  <a class="sidebar-item" onclick="scrollTo('s-flow')">⚙️ 四步切分流程</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-flow')">Step1 识别结构</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-flow')">Step2 语义切分</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-flow')">Step3 完整性检查</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-flow')">Step4 智能 Overlap</a>
+  <a class="sidebar-item" onclick="scrollTo('s-structure')">📦 Chunk 结构设计</a>
+  <a class="sidebar-item" onclick="scrollTo('s-special')">🔧 特殊元素处理</a>
+  <a class="sidebar-item" onclick="scrollTo('s-pitfalls')">⚠️ 五大坑及解法</a>
+  <a class="sidebar-item" onclick="scrollTo('s-code')">💻 核心代码</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-code')">标题识别策略</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-code')">should_merge()</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-code')">智能 Overlap</a>
+  <a class="sidebar-item" onclick="scrollTo('s-interview')">🎯 面试答题框架</a>
+  <a class="sidebar-item" onclick="scrollTo('s-cheatsheet')">📋 速查表</a>
+</nav>
+
+<main class="main">
+
+<!-- ===== 知识图谱 ===== -->
+<section class="section" id="s-overview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent)">🗺</div>
+    <div class="sec-titles">
+      <h2>知识图谱</h2>
+      <div class="sub">Chunk 切分核心知识体系一览</div>
+    </div>
+  </div>
+
+  <div class="svg-wrap">
+    <svg viewBox="0 0 860 480" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,sans-serif;">
+      <defs>
+        <marker id="arr" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#334155"/>
+        </marker>
+      </defs>
+      <!-- center -->
+      <rect x="330" y="200" width="200" height="56" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+      <text x="430" y="223" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">RAG Chunk 切分</text>
+      <text x="430" y="242" text-anchor="middle" fill="#94a3b8" font-size="10">召回率 67% → 91%</text>
+
+      <!-- node 1: 三代演进 -->
+      <rect x="30" y="30" width="160" height="50" rx="10" fill="#1e293b" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="110" y="52" text-anchor="middle" fill="#818cf8" font-size="12" font-weight="700">三代方案演进</text>
+      <text x="110" y="69" text-anchor="middle" fill="#94a3b8" font-size="10">V1→V2→V3</text>
+      <line x1="190" y1="55" x2="330" y2="215" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- node 2: 文档层级识别 -->
+      <rect x="30" y="140" width="160" height="50" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+      <text x="110" y="162" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">文档层级识别</text>
+      <text x="110" y="179" text-anchor="middle" fill="#94a3b8" font-size="10">正则+样式+XGBoost 94%</text>
+      <line x1="190" y1="165" x2="330" y2="225" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- node 3: 语义完整性 -->
+      <rect x="30" y="260" width="160" height="50" rx="10" fill="#1e293b" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="110" y="282" text-anchor="middle" fill="#fb923c" font-size="12" font-weight="700">语义完整性检查</text>
+      <text x="110" y="299" text-anchor="middle" fill="#94a3b8" font-size="10">should_merge() 23%→4%</text>
+      <line x1="190" y1="285" x2="330" y2="240" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- node 4: 特殊元素 -->
+      <rect x="30" y="380" width="160" height="50" rx="10" fill="#1e293b" stroke="#f472b6" stroke-width="1.5"/>
+      <text x="110" y="402" text-anchor="middle" fill="#f472b6" font-size="12" font-weight="700">特殊元素处理</text>
+      <text x="110" y="419" text-anchor="middle" fill="#94a3b8" font-size="10">表格/图片/列表项</text>
+      <line x1="190" y1="405" x2="330" y2="248" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- node 5: 元数据设计 -->
+      <rect x="670" y="80" width="170" height="50" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="755" y="102" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">元数据设计</text>
+      <text x="755" y="119" text-anchor="middle" fill="#94a3b8" font-size="10">section_path / is_key_clause</text>
+      <line x1="670" y1="105" x2="530" y2="218" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- node 6: 智能 Overlap -->
+      <rect x="670" y="200" width="170" height="50" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="755" y="222" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">智能 Overlap</text>
+      <text x="755" y="239" text-anchor="middle" fill="#94a3b8" font-size="10">100 token 句子边界</text>
+      <line x1="670" y1="225" x2="530" y2="228" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- node 7: 五大踩坑 -->
+      <rect x="670" y="340" width="170" height="50" rx="10" fill="#1e293b" stroke="#f87171" stroke-width="1.5"/>
+      <text x="755" y="362" text-anchor="middle" fill="#f87171" font-size="12" font-weight="700">五大必踩的坑</text>
+      <text x="755" y="379" text-anchor="middle" fill="#94a3b8" font-size="10">语义残缺/表头丢失/跨页截断…</text>
+      <line x1="670" y1="365" x2="530" y2="242" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+    </svg>
+  </div>
+
+  <div class="tip tip-info">
+    <span class="tip-icon">💡</span>
+    <span><strong>核心认知：</strong>Chunk 切分不是"把长文本切短"，而是"识别文档的语义单元，按单元切分"。切分策略直接影响检索召回率（信息能不能被找到）和 LLM 生成质量（LLM 拿到的是不是完整信息）。</span>
+  </div>
+</section>
+
+<!-- ===== 三代演进 ===== -->
+<section class="section" id="s-evolution">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(129,140,248,.15);color:var(--accent2)">🚀</div>
+    <div class="sec-titles">
+      <h2>三代方案演进</h2>
+      <div class="sub">从 512 token 一刀切，到语义感知切分——召回率 67%→91%</div>
+    </div>
+  </div>
+  <p class="sec-desc">以保险合同 RAG 系统为背景，三代切分方案的迭代记录了工程上对"语义完整性"认识的逐步深化。每一代的失败都是真实线上事故驱动的。</p>
+
+  <!-- SVG: 三代演进流图 -->
+  <div class="svg-wrap">
+    <svg viewBox="0 0 820 220" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,sans-serif;">
+      <!-- V1 box -->
+      <rect x="10" y="30" width="220" height="90" rx="12" fill="rgba(248,113,113,0.08)" stroke="rgba(248,113,113,0.4)" stroke-width="1.5"/>
+      <text x="120" y="55" text-anchor="middle" fill="#f87171" font-size="13" font-weight="700">V1 固定长度切分</text>
+      <text x="120" y="75" text-anchor="middle" fill="#94a3b8" font-size="11">512 token 一刀切</text>
+      <text x="120" y="92" text-anchor="middle" fill="#94a3b8" font-size="11">+ 100 token overlap</text>
+      <rect x="30" y="105" width="180" height="22" rx="6" fill="rgba(248,113,113,0.15)"/>
+      <text x="120" y="120" text-anchor="middle" fill="#f87171" font-size="11" font-weight="600">召回率 67% · 表格截断 · 标题脱节</text>
+      <!-- cross mark -->
+      <text x="205" y="48" fill="#f87171" font-size="18" opacity="0.6">✗</text>
+
+      <!-- arrow 1 -->
+      <line x1="230" y1="80" x2="290" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#arr2)"/>
+      <rect x="238" y="60" width="54" height="18" rx="5" fill="rgba(251,191,36,0.1)"/>
+      <text x="265" y="73" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="700">+7%</text>
+
+      <!-- V2 box -->
+      <rect x="290" y="30" width="240" height="90" rx="12" fill="rgba(251,191,36,0.06)" stroke="rgba(251,191,36,0.35)" stroke-width="1.5"/>
+      <text x="410" y="55" text-anchor="middle" fill="#fbbf24" font-size="13" font-weight="700">V2 句子边界切分</text>
+      <text x="410" y="75" text-anchor="middle" fill="#94a3b8" font-size="11">按标点断句累积</text>
+      <text x="410" y="92" text-anchor="middle" fill="#94a3b8" font-size="11">不在句子中间截断</text>
+      <rect x="310" y="105" width="200" height="22" rx="6" fill="rgba(251,191,36,0.12)"/>
+      <text x="410" y="120" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">召回率 74% · 列表项分散 · 标题仍分离</text>
+
+      <!-- arrow 2 -->
+      <line x1="530" y1="80" x2="590" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#arr2)"/>
+      <rect x="535" y="60" width="54" height="18" rx="5" fill="rgba(52,211,153,0.1)"/>
+      <text x="562" y="73" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">+17%</text>
+
+      <!-- V3 box -->
+      <rect x="590" y="30" width="220" height="90" rx="12" fill="rgba(52,211,153,0.07)" stroke="rgba(52,211,153,0.35)" stroke-width="1.5"/>
+      <text x="700" y="55" text-anchor="middle" fill="#34d399" font-size="13" font-weight="700">V3 语义感知切分</text>
+      <text x="700" y="75" text-anchor="middle" fill="#94a3b8" font-size="11">识别文档结构</text>
+      <text x="700" y="92" text-anchor="middle" fill="#94a3b8" font-size="11">→ 按语义单元递归切分</text>
+      <rect x="610" y="105" width="180" height="22" rx="6" fill="rgba(52,211,153,0.15)"/>
+      <text x="700" y="120" text-anchor="middle" fill="#34d399" font-size="11" font-weight="600">召回率 91% · 表格完整 · 层级保留</text>
+
+      <!-- highlight "理解文档结构后再切" -->
+      <text x="562" y="148" text-anchor="middle" fill="#94a3b8" font-size="10">理解文档结构后再切</text>
+
+      <!-- bottom note -->
+      <rect x="10" y="175" width="800" height="34" rx="8" fill="rgba(56,189,248,0.05)" stroke="rgba(56,189,248,0.15)" stroke-width="1"/>
+      <text x="415" y="188" text-anchor="middle" fill="#94a3b8" font-size="10">真实事故：用户问"核辐射在保障范围内吗"，系统回答"是"</text>
+      <text x="415" y="203" text-anchor="middle" fill="#94a3b8" font-size="10">原因：承保条款和"以下除外：核辐射…"被固定长度切分到两个不同 Chunk</text>
+
+      <defs>
+        <marker id="arr2" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#334155"/>
+        </marker>
+      </defs>
+    </svg>
+  </div>
+
+  <div class="ver-grid">
+    <div class="ver-card v1">
+      <span class="ver-label">V1 淘汰</span>
+      <span class="ver-cross">✗</span>
+      <h4>固定长度切分</h4>
+      <p>512 token 硬切 + 100 token 固定 overlap。实现最简单，问题也最明显——完全忽略文档语义结构，承保条款和免责条款随机被切开。</p>
+      <div class="ver-result">❌ 召回率 67% · 语义截断率 ~23%</div>
+    </div>
+    <div class="ver-card v2">
+      <span class="ver-label">V2 过渡</span>
+      <span class="ver-delta">+7%</span>
+      <h4>句子边界切分</h4>
+      <p>用句号/问号等标点作切分点，累积完整句子直到接近 token 上限。不在句子中间截断，但仍不理解文档层级结构，列表项和前导句依然分离。</p>
+      <div class="ver-result">⚠️ 召回率 74% · 列表项/标题仍分散</div>
+    </div>
+    <div class="ver-card v3">
+      <span class="ver-label">V3 现行</span>
+      <span class="ver-delta">+17%</span>
+      <h4>语义感知切分</h4>
+      <p>先用正则+样式信息+XGBoost 识别文档层级（准确率 94%），然后按章节/子章节/段落递归切分，表格和列表作为不可拆分单元整块保留。</p>
+      <div class="ver-result">✅ 召回率 91% · 语义截断率 4%</div>
+    </div>
+  </div>
+
+  <div class="tip tip-danger">
+    <span class="tip-icon">🚨</span>
+    <span><strong>真实事故：</strong>用户问"核辐射在保障范围内吗"，V1 系统回答"是"。根因是"本保险承保意外伤害……"和"但以下情况除外：核辐射……"被切到了两个 Chunk，召回时只拿到前半段。V3 的 <code>should_merge()</code> 通过检测"但"等转折词解决了这个问题。</span>
+  </div>
+</section>
+
+<!-- ===== 四步切分流程 ===== -->
+<section class="section" id="s-flow">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent3)">⚙️</div>
+    <div class="sec-titles">
+      <h2>V3 四步切分流程</h2>
+      <div class="sub">识别结构 → 语义切分 → 完整性检查 → 智能 Overlap</div>
+    </div>
+  </div>
+
+  <div class="flow-wrap">
+    <div class="step-item">
+      <div class="step-num" style="background:rgba(56,189,248,.15);color:var(--accent)">1</div>
+      <div class="step-body">
+        <h5>识别文档层级结构</h5>
+        <p>多策略融合：正则匹配编号模式（第X条/1.1.1/（一））+ 解析器样式信息（字体大小/加粗/缩进）+ XGBoost 轻量分类器。500 份标注数据训练，层级识别准确率 <strong>94%</strong>（纯规则仅 77%）。</p>
+      </div>
+    </div>
+    <span class="flow-arrow">→</span>
+    <div class="step-item">
+      <div class="step-num" style="background:rgba(52,211,153,.15);color:var(--accent3)">2</div>
+      <div class="step-body">
+        <h5>按语义单元递归切分</h5>
+        <p>章节 ≤1024 token → 整章作为一个 Chunk；超长 → 按子标题递归；无子标题 → 按段落累积；单段落超长 → 最后才按句子边界切。表格和代码块为不可拆分单元。</p>
+      </div>
+    </div>
+    <span class="flow-arrow">→</span>
+    <div class="step-item">
+      <div class="step-num" style="background:rgba(251,146,60,.15);color:var(--accent4)">3</div>
+      <div class="step-body">
+        <h5>语义完整性检查</h5>
+        <p><code>should_merge()</code> 检测三种不该截断的场景：① 以冒号结尾（后面是列表）② 下一段以列表编号开头 ③ 下一段以转折词开头（"但""除外""不包括"）。截断率从 23% 降到 4%。</p>
+      </div>
+    </div>
+    <span class="flow-arrow">→</span>
+    <div class="step-item">
+      <div class="step-num" style="background:rgba(251,191,36,.15);color:#fbbf24">4</div>
+      <div class="step-body">
+        <h5>智能 Overlap</h5>
+        <p>不用固定字符截取，而是找前一个 Chunk 末尾最近的句号位置，从句子边界开始 overlap。实验最优值 <strong>100 token</strong>：召回率提升 10%，存储只增加 10%。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip tip-info">
+    <span class="tip-icon">🔑</span>
+    <span><strong>递归切分优先级：</strong>章节整体 → 子标题分组 → 段落累积 → 句子边界。只有在上一层方案仍超长时才降级。表格和代码块始终作为不可拆分单元，即使超过 1024 token 也不在中间截断。</span>
+  </div>
+</section>
+
+<!-- ===== Chunk 结构设计 ===== -->
+<section class="section" id="s-structure">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent)">📦</div>
+    <div class="sec-titles">
+      <h2>一个合格的 Chunk 长什么样</h2>
+      <div class="sub">文本内容 + 丰富元数据，三个关键字段驱动三个应用场景</div>
+    </div>
+  </div>
+
+  <div class="chunk-diagram">
+    <div class="chunk-box">
+      <div class="chunk-box-head" style="background:rgba(56,189,248,.05);">
+        <span style="color:var(--accent)">📄</span> <span>文本内容</span>
+      </div>
+      <div class="chunk-content-block">
+        3.2 责任免除。（Sample Insurance Clause）<br>
+        发生下列情形导被保险人身故、全残或发生本合同约定的<br>
+        其他保险事故的，本公司不承担给付保险金的责任：...
+      </div>
+      <div class="chunk-box-head" style="background:rgba(129,140,248,.05);">
+        <span style="color:var(--accent2)">🏷</span> <span>元数据</span>
+      </div>
+      <div class="chunk-meta-block">
+        <div class="meta-row"><span class="meta-key">doc_id:</span><span class="meta-val">INS_POL_12345</span></div>
+        <div class="meta-row"><span class="meta-key">chunk_id:</span><span class="meta-val">C_001</span></div>
+        <div class="meta-row"><span class="meta-key">page_num:</span><span class="meta-val">8</span></div>
+        <div class="meta-row highlighted-blue">
+          <span class="meta-key">section_path:</span>
+          <span style="display:flex;align-items:center;gap:4px;">
+            <span class="meta-val">第3条 &gt; 3.2 责任免除</span>
+            <span class="meta-tag answer">答案溯源</span>
+          </span>
+        </div>
+        <div class="meta-row"><span class="meta-key">content_type:</span><span class="meta-val">text_paragraph</span></div>
+        <div class="meta-row highlighted-orange">
+          <span class="meta-key">is_key_clause:</span>
+          <span style="display:flex;align-items:center;gap:4px;">
+            <span class="meta-val">True</span>
+            <span class="meta-tag weight">检索加权 ×1.5</span>
+          </span>
+        </div>
+        <div class="meta-row highlighted-green">
+          <span class="meta-key">prev/next_chunk_id:</span>
+          <span style="display:flex;align-items:center;gap:4px;">
+            <span class="meta-val">NULL / C_002</span>
+            <span class="meta-tag ctx">上下文扩展</span>
+          </span>
+        </div>
+        <div class="meta-row"><span class="meta-key">confidence:</span><span class="meta-val">0.95</span></div>
+      </div>
+    </div>
+
+    <div class="chunk-usecases">
+      <div class="use-case">
+        <h5>Use Case 1</h5>
+        <p>引用来源：<br><strong>第3条 &gt; 3.2 责任免除</strong><br>通过 section_path 实现答案溯源，LLM 直接引用结构化路径</p>
+      </div>
+      <div class="use-case">
+        <h5>Use Case 2</h5>
+        <p>关键条款权重 ×1.5<br>责任/免责/费率条款设 is_key_clause=True，被问概率高，检索时提升权重</p>
+      </div>
+      <div class="use-case">
+        <h5>Use Case 3</h5>
+        <p>自动拉取前后 chunk 补充语义<br>若检索到的 Chunk 语义不完整，通过 prev/next_chunk_id 自动扩展上下文</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header">
+      <span>元数据完整结构</span>
+      <span class="lang-tag">JSON</span>
+    </div>
+    <div class="code-body">
+<span class="s">{</span>
+  <span class="k">"content"</span>: <span class="s">"保险金额为50万元..."</span>,
+  <span class="k">"metadata"</span>: <span class="s">{</span>
+    <span class="k">"doc_id"</span>: <span class="s">"contract_123"</span>,
+    <span class="k">"chunk_id"</span>: <span class="s">"chunk_045"</span>,
+    <span class="k">"page_num"</span>: <span class="n">5</span>,
+    <span class="k">"section_path"</span>: <span class="s">"第二章 保险条款 &gt; 2.1 保险责任"</span>,  <span class="cm">// 答案溯源</span>
+    <span class="k">"content_type"</span>: <span class="s">"text"</span>,               <span class="cm">// text / table / image</span>
+    <span class="k">"is_key_clause"</span>: <span class="k">True</span>,               <span class="cm">// 关键条款检索权重 ×1.5</span>
+    <span class="k">"prev_chunk_id"</span>: <span class="s">"chunk_044"</span>,          <span class="cm">// 上下文扩展</span>
+    <span class="k">"next_chunk_id"</span>: <span class="s">"chunk_046"</span>,
+    <span class="k">"confidence"</span>: <span class="n">0.96</span>                    <span class="cm">// 解析质量分数</span>
+  <span class="s">}</span>
+<span class="s">}</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 特殊元素处理 ===== -->
+<section class="section" id="s-special">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(244,114,182,.15);color:var(--accent5)">🔧</div>
+    <div class="sec-titles">
+      <h2>特殊元素处理策略</h2>
+      <div class="sub">表格 / 图片 / 列表项——三类特殊内容的专项策略</div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card" style="border-color:rgba(56,189,248,.25);">
+      <h4>📊 表格切分</h4>
+      <p><strong>小表格（≤1024 token）：</strong>直接整块作为一个 Chunk，不拆分。</p>
+      <p style="margin-top:8px;"><strong>大表格（>1024 token）：</strong></p>
+      <ul style="margin-top:4px;">
+        <li>有分组（如"基本责任/可选责任"）→ 按分组切，每组带完整表头</li>
+        <li>无分组 → 按固定行数切，<strong>每个子 Chunk 复制表头</strong></li>
+        <li>metadata 中标注"表格第 X 部分，共 Y 部分"</li>
+      </ul>
+      <div class="tip tip-warn" style="margin-top:10px;">
+        <span class="tip-icon">⚠️</span>
+        <span>不带表头，LLM 不知每列含义，无法回答"30岁男性费率是多少"</span>
+      </div>
+    </div>
+    <div class="kp-card" style="border-color:rgba(129,140,248,.25);">
+      <h4>🖼 图片处理</h4>
+      <p>MinerU 解析后图片单独导出，按类型分别处理：</p>
+      <ul style="margin-top:8px;">
+        <li><strong>流程图/示意图</strong> → 多模态模型生成文本描述，描述作为 Chunk 入库</li>
+        <li><strong>数据图表</strong> → chart-to-text 模型提取结构化数据</li>
+        <li><strong>纯装饰图片</strong> → 直接跳过，不入库</li>
+      </ul>
+      <div class="tip tip-info" style="margin-top:10px;">
+        <span class="tip-icon">💡</span>
+        <span>图片直接丢掉 = 知识缺失，必须转换为文本才能被检索到</span>
+      </div>
+    </div>
+    <div class="kp-card" style="border-color:rgba(52,211,153,.25);">
+      <h4>📋 列表项处理</h4>
+      <p>"以下情况除外：（1）战争（2）核辐射（3）核爆炸"</p>
+      <p style="margin-top:8px;">若每个列表项单独成 Chunk，都缺少"以下情况除外"这个关键前导句。</p>
+      <p style="margin-top:8px;"><strong>策略：</strong>识别列表结构后，前导句和所有列表项<strong>强制合并</strong>为一个 Chunk。如果合并后超长，至少保证前导句出现在每个子 Chunk 的开头。</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 五大坑 ===== -->
+<section class="section" id="s-pitfalls">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(248,113,113,.15);color:#f87171">⚠️</div>
+    <div class="sec-titles">
+      <h2>Chunk 切分五大必踩的坑</h2>
+      <div class="sub">优化后：召回率 67%→91% · 语义截断率 23%→4%</div>
+    </div>
+  </div>
+
+  <div class="pit-list">
+    <div class="pit-item">
+      <div class="pit-prob">
+        <h5>坑 ① chunk_size 设太小，语义残缺</h5>
+        <p>512 token 把"本保险承保……但以下除外：（1）战争……"切成 3 个 Chunk，LLM 看不到完整逻辑</p>
+      </div>
+      <div class="pit-arrow">⟹</div>
+      <div class="pit-sol">
+        <h5>解法：整体提升 chunk_size</h5>
+        <p>基础 max_size 提升到 1024 token，关键条款（责任/免责）允许 1536 token，保语义完整</p>
+      </div>
+    </div>
+    <div class="pit-item">
+      <div class="pit-prob">
+        <h5>坑 ② 表格切分后表头丢失</h5>
+        <p>大表格按行切分，每个子 Chunk 只有部分数据行，没有表头，LLM 不知每列含义</p>
+      </div>
+      <div class="pit-arrow">⟹</div>
+      <div class="pit-sol">
+        <h5>解法：每个子 Chunk 复制表头</h5>
+        <p>每个表格子 Chunk 都带完整表头，metadata 标注"第 X 部分，共 Y 部分"</p>
+      </div>
+    </div>
+    <div class="pit-item">
+      <div class="pit-prob">
+        <h5>坑 ③ 列表项脱离前导句</h5>
+        <p>"（1）战争"和"（2）核辐射"被分成两个独立 Chunk，都缺少"以下除外"的上下文</p>
+      </div>
+      <div class="pit-arrow">⟹</div>
+      <div class="pit-sol">
+        <h5>解法：前导句 + 列表项强制合并</h5>
+        <p>识别列表结构后，前导句和所有列表项作为整体 Chunk；超长时前导句至少出现在每个子 Chunk 开头</p>
+      </div>
+    </div>
+    <div class="pit-item">
+      <div class="pit-prob">
+        <h5>坑 ④ 跨页段落被截断</h5>
+        <p>一个段落横跨两页，解析时被当成两个独立段落，语义割裂</p>
+      </div>
+      <div class="pit-arrow">⟹</div>
+      <div class="pit-sol">
+        <h5>解法：非新章节开头自动与前页合并</h5>
+        <p>如果下一页开头不是新章节标题（未检测到标题模式），自动与前页末尾合并为同一段落</p>
+      </div>
+    </div>
+    <div class="pit-item">
+      <div class="pit-prob">
+        <h5>坑 ⑤ overlap 在句子中间截断</h5>
+        <p>固定 100 token overlap 恰好截在"身故或残"的"残"字上，下一个 Chunk 的 overlap 从半个字开始</p>
+      </div>
+      <div class="pit-arrow">⟹</div>
+      <div class="pit-sol">
+        <h5>解法：基于句子边界的智能 overlap</h5>
+        <p>找前一个 Chunk 末尾最近的句号位置，从句子边界开始 overlap，每次 overlap 都是完整句子</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="pit-footer">
+    🎯 优化前：召回率 67% · 语义截断率 23%　　优化后：召回率 91% · 语义截断率 4%
+  </div>
+</section>
+
+<!-- ===== 核心代码 ===== -->
+<section class="section" id="s-code">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent3)">💻</div>
+    <div class="sec-titles">
+      <h2>核心代码实现</h2>
+      <div class="sub">标题识别 · 语义完整性检查 · 智能 Overlap · Overlap 实验数据</div>
+    </div>
+  </div>
+
+  <!-- 标题识别 -->
+  <div class="acc-item open">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>📌 Step1：文档层级识别——多策略融合</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      <p style="margin-bottom:10px;">纯正则只有 77% 准确率（23% 文档编号不规范），加入样式信息和 XGBoost 分类器后提升到 94%。</p>
+      <div class="code-block">
+        <div class="code-header">
+          <span>标题层级识别 — 三种策略融合</span>
+          <span class="lang-tag">Python</span>
+        </div>
+        <div class="code-body">
+<span class="cm"># 策略1：正则匹配常见编号模式</span>
+<span class="n">patterns</span> = [
+    <span class="s">r'^第[一二三四五六七八九十百]+条'</span>,  <span class="cm"># 第三条</span>
+    <span class="s">r'^\d+\.\d+\.\d+'</span>,               <span class="cm"># 1.1.1</span>
+    <span class="s">r'^（[一二三四五]+）'</span>,               <span class="cm"># （一）</span>
+    <span class="s">r'^\d+\.'</span>,                          <span class="cm"># 1.</span>
+]
+
+<span class="cm"># 策略2：利用解析模块输出的样式信息</span>
+<span class="cm"># font_size, bold, indent_level</span>
+
+<span class="cm"># 策略3：XGBoost 轻量级层级分类器</span>
+<span class="cm"># 特征: 编号类型、字体大小、是否加粗、缩进、位置</span>
+<span class="cm"># 500份标注数据，准确率 94%（纯规则 77%）</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- should_merge -->
+  <div class="acc-item open">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>🔗 Step3：语义完整性检查——should_merge()</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      <p style="margin-bottom:10px;">检测三种"不该截断"的场景。正是这段代码解决了核辐射事故——"本保险承保……"后面的"但以下情况除外"触发了转折词检测，自动合并。</p>
+      <div class="code-block">
+        <div class="code-header">
+          <span>语义完整性检查</span>
+          <span class="lang-tag">Python</span>
+        </div>
+        <div class="code-body">
+<span class="k">def</span> <span class="fn">should_merge</span>(chunk1, chunk2):
+    <span class="cm"># 场景1：chunk1 以冒号结尾 → 后面大概率是列表</span>
+    <span class="k">if</span> chunk1.strip().endswith((<span class="s">':'</span>, <span class="s">'：'</span>, <span class="s">';'</span>, <span class="s">'；'</span>)):
+        <span class="k">return</span> <span class="k">True</span>
+
+    <span class="cm"># 场景2：chunk2 是列表项编号开头</span>
+    <span class="k">if</span> re.match(<span class="s">r'^[（(]\d+[）)]|^[①②③④⑤]|^[a-z]\.'</span>, chunk2.strip()):
+        <span class="k">return</span> <span class="k">True</span>
+
+    <span class="cm"># 场景3：chunk2 以转折词开头（核辐射事故的根因修复）</span>
+    <span class="k">if</span> chunk2.strip().startswith((<span class="s">'但'</span>, <span class="s">'然而'</span>, <span class="s">'除外'</span>, <span class="s">'不包括'</span>)):
+        <span class="k">return</span> <span class="k">True</span>
+
+    <span class="k">return</span> <span class="k">False</span>
+        </div>
+      </div>
+      <div class="tip tip-success">
+        <span class="tip-icon">✅</span>
+        <span>语义截断率：优化前 <strong>23%</strong> → 优化后 <strong>4%</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 智能 overlap -->
+  <div class="acc-item open">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>🔄 Step4：基于句子边界的智能 Overlap</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header">
+          <span>智能 Overlap 实现</span>
+          <span class="lang-tag">Python</span>
+        </div>
+        <div class="code-body">
+<span class="k">def</span> <span class="fn">add_smart_overlap</span>(chunks, overlap_tokens=<span class="n">100</span>):
+    <span class="k">for</span> i <span class="k">in</span> range(<span class="n">1</span>, len(chunks)):
+        prev_text = chunks[i-<span class="n">1</span>].content
+        <span class="cm"># 取前一个 chunk 最后约 100 token 的文本</span>
+        overlap_text = <span class="fn">get_last_n_tokens</span>(prev_text, overlap_tokens)
+        <span class="cm"># 截断到最近的句子边界（不在句子中间 overlap）</span>
+        sentence_ends = [<span class="s">'。'</span>, <span class="s">'？'</span>, <span class="s">'！'</span>, <span class="s">'.'</span>, <span class="s">'?'</span>, <span class="s">'!'</span>]
+        last_end = max(overlap_text.<span class="fn">rfind</span>(e) <span class="k">for</span> e <span class="k">in</span> sentence_ends)
+        <span class="k">if</span> last_end > <span class="n">0</span>:
+            overlap_text = overlap_text[last_end+<span class="n">1</span>:]
+        <span class="cm"># 拼接到当前 chunk 前面</span>
+        chunks[i].content = overlap_text + chunks[i].content
+    <span class="k">return</span> chunks
+        </div>
+      </div>
+      <p style="margin:10px 0 6px;font-size:.88em;color:var(--text-muted);">Overlap 参数实验——100 token 是性价比最优点：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Overlap Token 数</th><th>召回率</th><th>存储增加</th><th>检索延迟增加</th><th>结论</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>0</td><td>0.81</td><td>0%</td><td>基线</td><td class="bad">无 overlap 损失大</td></tr>
+            <tr><td>50</td><td>0.86</td><td>+5%</td><td>+2ms</td><td class="mid">尚可，偏保守</td></tr>
+            <tr class="overlap-hl"><td class="hl">100 ⭐</td><td class="good hl">0.91</td><td>+10%</td><td>+5ms</td><td class="good hl">最优性价比</td></tr>
+            <tr><td>200</td><td>0.92</td><td>+20%</td><td>+12ms</td><td class="bad">收益边际极低</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="tip tip-success">
+        <span class="tip-icon">✅</span>
+        <span>100 token：召回率提升 +10%，存储增加 +10%，延迟 +5ms。200 token 只多涨 1% 召回率，但存储代价翻倍——选 100 token。</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 面试答题框架 ===== -->
+<section class="section" id="s-interview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:var(--accent4)">🎯</div>
+    <div class="sec-titles">
+      <h2>面试答题框架</h2>
+      <div class="sub">字节/蚂蚁面试官必问——结构化 2 分钟回答</div>
+    </div>
+  </div>
+
+  <div class="interview-box">
+    <div class="ib-head">
+      <span style="font-size:1.3em">🎤</span>
+      <h3>Q：你的 RAG 系统是怎么做 Chunk 切分的？</h3>
+    </div>
+    <div class="ib-body">
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(248,113,113,.15);color:#f87171;">10s 为什么重要</div>
+        <div class="il-content">
+          <strong>先讲影响</strong>
+          <span>Chunk 切分直接影响两个核心指标：检索召回率（切得不好相关内容匹配不上）和 LLM 生成质量（切得不好 LLM 拿到的是残缺信息）。我们线上出过真实事故——用户问核辐射是否在保障范围内，系统错误回答"是"，就是因为 Chunk 把承保条款和免责条款切开了。</span>
+        </div>
+      </div>
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(251,191,36,.15);color:#fbbf24;">30s 三代演进</div>
+        <div class="il-content">
+          <strong>讲迭代路径和数据</strong>
+          <span>V1 固定长度 512 token，召回率只有 67%；V2 改用句子边界切分，74%；V3 语义感知切分，先识别文档结构再按语义单元切分，做到 91%。核心改变是从"按长度切"变成"先理解文档结构再按语义单元切"。</span>
+        </div>
+      </div>
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(52,211,153,.15);color:var(--accent3);">60s 关键策略</div>
+        <div class="il-content">
+          <strong>讲四步流程 + 关键实现</strong>
+          <span>① 用正则+样式+XGBoost 识别文档层级，准确率 94%；② 按章节/子标题/段落递归切分，表格和列表项不可拆分；③ should_merge() 检测冒号结尾、列表编号开头、转折词开头三种语义截断场景；④ 基于句子边界的智能 overlap，设 100 token（实验最优）。</span>
+        </div>
+      </div>
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(129,140,248,.15);color:var(--accent2);">30s 踩坑经验</div>
+        <div class="il-content">
+          <strong>讲真实踩坑</strong>
+          <span>三个典型坑：表格切分后表头丢失（解法：每个子 Chunk 复制表头）；列表项跟前导句分开（解法：强制合并）；最严重的是核辐射事故，承保和免责被切开（解法：转折词检测触发 should_merge 自动合并）。</span>
+        </div>
+      </div>
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(56,189,248,.15);color:var(--accent);">结果数据</div>
+        <div class="il-content">
+          <strong>用数字收尾</strong>
+          <span>最终召回率从 67% 提升到 91%，语义截断率从 23% 降到 4%。大部分收益来自切分策略优化，而不是模型升级。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="answer-block" style="margin-top:14px;">
+    <div class="ans-label">🎙 60 秒参考答案</div>
+    Chunk 切分我们经历了三代演进。V1 固定 512 token 切分，召回率只有 67%，还出过真实事故——用户问核辐射是否理赔，系统错误回答"是"，因为承保和免责条款被切到了两个 Chunk。<br><br>
+    V2 改用句子边界，74%，但列表项和前导句仍然分离。V3 核心思想变了：先用正则+样式信息+XGBoost（94% 准确率）识别文档层级结构，再按章节/子标题/段落递归切分，表格整块保留，列表项强制跟前导句合并。然后用 should_merge() 检测语义截断——冒号结尾、列表项开头、转折词开头这三种场景触发合并，把"但以下除外：核辐射"和前面的承保条款保在同一个 Chunk 里。最后是智能 overlap，基于句子边界而非固定字符，实验最优值 100 token。最终召回率 91%，语义截断率从 23% 降到 4%。
+  </div>
+
+  <!-- 高频追问 -->
+  <h4 style="margin:20px 0 10px;color:var(--text-heading);font-size:.95em;">⚡ 高频追问</h4>
+
+  <div class="acc-item">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>追问：overlap 为什么设 100 token，不是 50 也不是 200？</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      我们做了实验对比：50 token 时召回率 0.86，100 token 时 0.91（+10% 召回，存储+10%，延迟+5ms），200 token 时 0.92（只多 1% 召回，但存储+20%，延迟+12ms）。100 token 是性价比拐点。另外 100 token 约等于 2-3 个完整句子，足够提供跨 Chunk 的语义连贯性，再多对语义的帮助已经边际递减。
+    </div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>追问：chunk_size 设多大合适？怎么决定的？</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      我们的做法是分内容类型设定上限：普通段落 1024 token，关键条款（责任/免责/费率）允许 1536 token。选 1024 是因为实测比 512 召回率高 8%（复杂长句不被截断），同时不会超过主流 LLM 的 Context 利用瓶颈。关键条款允许更大是因为它们语义结构复杂，宁可一个大 Chunk 也不能被切开。最终以召回率作为主要评估指标，在测试集上做了消融实验。
+    </div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>追问：表格这么大（5000 token），模型上下文放得下吗？</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      大表格（50行×10列，约5000 token）我们会切分——但切分时每个子 Chunk 都复制完整表头，metadata 标注"第X部分共Y部分"。检索到某一部分后，通过 next_chunk_id 可以主动拉取相邻部分补全。如果用户问的是跨行的聚合查询（比如"所有年龄段的费率汇总"），则检索回来多个相邻 Chunk 后在 Context 里拼接，再让 LLM 聚合回答。极端大表格（超过 LLM context 限制）才考虑结构化转储到关系型数据库，转为 Text-to-SQL 路径。
+    </div>
+  </div>
+</section>
+
+<!-- ===== 速查表 ===== -->
+<section class="section" id="s-cheatsheet">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,191,36,.15);color:#fbbf24">📋</div>
+    <div class="sec-titles">
+      <h2>参数 & 策略速查表</h2>
+      <div class="sub">核心参数、关键函数、特殊元素策略一览</div>
+    </div>
+  </div>
+
+  <div class="cheat-grid">
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(56,189,248,.2);">
+        <span>⚙️</span> 核心参数
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">chunk_size（普通段落）</span><span class="cheat-val">1024 token</span></div>
+        <div class="cheat-row"><span class="cheat-param">chunk_size（关键条款）</span><span class="cheat-val">1536 token</span></div>
+        <div class="cheat-row"><span class="cheat-param">overlap 大小</span><span class="cheat-val">100 token</span></div>
+        <div class="cheat-row"><span class="cheat-param">overlap 模式</span><span class="cheat-val">句子边界</span></div>
+        <div class="cheat-row"><span class="cheat-param">标题识别准确率</span><span class="cheat-val">94%</span></div>
+        <div class="cheat-row"><span class="cheat-param">XGBoost 训练集</span><span class="cheat-val">500 份</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(52,211,153,.2);">
+        <span>📈</span> 效果指标
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">V1 召回率</span><span class="cheat-val bad">67%</span></div>
+        <div class="cheat-row"><span class="cheat-param">V2 召回率（+句子边界）</span><span class="cheat-val mid">74%</span></div>
+        <div class="cheat-row"><span class="cheat-param">V3 召回率（+语义感知）</span><span class="cheat-val good">91%</span></div>
+        <div class="cheat-row"><span class="cheat-param">语义截断率（优化前）</span><span class="cheat-val bad">23%</span></div>
+        <div class="cheat-row"><span class="cheat-param">语义截断率（优化后）</span><span class="cheat-val good">4%</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(251,146,60,.2);">
+        <span>🔑</span> 元数据字段
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">section_path</span><span class="cheat-val">答案溯源</span></div>
+        <div class="cheat-row"><span class="cheat-param">is_key_clause</span><span class="cheat-val">权重 ×1.5</span></div>
+        <div class="cheat-row"><span class="cheat-param">prev/next_chunk_id</span><span class="cheat-val">上下文扩展</span></div>
+        <div class="cheat-row"><span class="cheat-param">content_type</span><span class="cheat-val">text/table/image</span></div>
+        <div class="cheat-row"><span class="cheat-param">confidence</span><span class="cheat-val">解析质量分数</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(129,140,248,.2);">
+        <span>🧩</span> 特殊元素策略
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">小表格（≤1024）</span><span class="cheat-val">整块保留</span></div>
+        <div class="cheat-row"><span class="cheat-param">大表格</span><span class="cheat-val">切分+复制表头</span></div>
+        <div class="cheat-row"><span class="cheat-param">流程图/示意图</span><span class="cheat-val">多模态→文本描述</span></div>
+        <div class="cheat-row"><span class="cheat-param">数据图表</span><span class="cheat-val">chart-to-text</span></div>
+        <div class="cheat-row"><span class="cheat-param">列表项</span><span class="cheat-val">与前导句强制合并</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(244,114,182,.2);">
+        <span>⚠️</span> should_merge 触发条件
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">冒号结尾</span><span class="cheat-val">：/ : → 合并</span></div>
+        <div class="cheat-row"><span class="cheat-param">列表编号开头</span><span class="cheat-val">（1）/①/a. → 合并</span></div>
+        <div class="cheat-row"><span class="cheat-param">转折词开头</span><span class="cheat-val">但/除外/不包括 → 合并</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(251,191,36,.2);">
+        <span>🔄</span> Overlap 实验对比
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">0 token</span><span class="cheat-val">召回率 0.81</span></div>
+        <div class="cheat-row"><span class="cheat-param">50 token</span><span class="cheat-val">召回率 0.86</span></div>
+        <div class="cheat-row" style="background:rgba(52,211,153,.05);border-radius:6px;"><span class="cheat-param">⭐ 100 token</span><span class="cheat-val good">召回率 0.91</span></div>
+        <div class="cheat-row"><span class="cheat-param">200 token</span><span class="cheat-val">召回率 0.92（+20%存储）</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip tip-success" style="margin-top:10px;">
+    <span class="tip-icon">🎯</span>
+    <span><strong>一句话总结：</strong>Chunk 切分不是调个参数那么简单——它需要理解文档结构（正则+ML识别标题）、保护语义单元（表格/列表不拆分）、检测截断风险（should_merge）、优化 overlap 策略（句子边界+实验调参）。从 67% 做到 91% 的召回率，绝大部分来自这些工程细节。</span>
+  </div>
+
+  <div style="margin-top:16px;text-align:center;font-size:.8em;color:var(--text-muted);">
+    来源：<a href="https://mp.weixin.qq.com/s/Rjm4kpKifyVyH27k_FWStQ" target="_blank">公众号「吴师兄学大模型」</a> · 整理：知识全览系列
+  </div>
+</section>
+
+</main>
+</div>
+
+<script>
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  document.querySelectorAll('.theme-btn').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+function scrollTo(id){
+  document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function toggleAcc(head){
+  head.parentElement.classList.toggle('open');
+}
+
+// Sidebar active tracking
+const sections = document.querySelectorAll('.section[id]');
+const sidebarItems = document.querySelectorAll('.sidebar-item');
+const navBtns = document.querySelectorAll('.nav-btn');
+
+function updateActive(){
+  let cur = '';
+  sections.forEach(s=>{
+    if(window.scrollY >= s.offsetTop - 120) cur = s.id;
+  });
+  sidebarItems.forEach(item=>{
+    const fn = item.getAttribute('onclick')||'';
+    const match = fn.match(/'([^']+)'/);
+    if(match) item.classList.toggle('active', match[1]===cur);
+  });
+  navBtns.forEach(btn=>{
+    const fn = btn.getAttribute('onclick')||'';
+    const match = fn.match(/'([^']+)'/);
+    if(match) btn.classList.toggle('active', match[1]===cur);
+  });
+}
+window.addEventListener('scroll',updateActive,{passive:true});
+updateActive();
+</script>
+</body>
+</html>

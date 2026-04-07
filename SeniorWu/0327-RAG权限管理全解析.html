@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG 权限管理全解析</title>
+<style>
+:root[data-theme="dark"] {
+  --bg:#0f172a;--bg-card:#1e293b;--bg-code:#0d1117;--bg-sidebar:#111827;
+  --text:#e2e8f0;--text-muted:#94a3b8;--text-heading:#f8fafc;
+  --border:#334155;--hover:#2d3a4f;--nav-bg:rgba(15,23,42,0.95);
+  --accent:#38bdf8;--accent2:#818cf8;--accent3:#34d399;--accent4:#fb923c;--accent5:#f472b6;
+  --hero-grad:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#0f172a 100%);
+  --sidebar-active:rgba(56,189,248,0.15);--tag-bg:rgba(56,189,248,0.1);--tag-border:rgba(56,189,248,0.25);
+  --code-key:#ff7b72;--code-fn:#d2a8ff;--code-str:#a5d6ff;--code-cm:#8b949e;--code-num:#79c0ff;
+}
+:root[data-theme="light"] {
+  --bg:#f8fafc;--bg-card:#ffffff;--bg-code:#f1f5f9;--bg-sidebar:#f1f5f9;
+  --text:#1e293b;--text-muted:#64748b;--text-heading:#0f172a;
+  --border:#e2e8f0;--hover:#f1f5f9;--nav-bg:rgba(248,250,252,0.97);
+  --accent:#0284c7;--accent2:#6d28d9;--accent3:#059669;--accent4:#ea580c;--accent5:#db2777;
+  --hero-grad:linear-gradient(135deg,#f0f9ff 0%,#e0e7ff 50%,#f0f9ff 100%);
+  --sidebar-active:rgba(2,132,199,0.1);--tag-bg:rgba(2,132,199,0.08);--tag-border:rgba(2,132,199,0.2);
+  --code-key:#b91c1c;--code-fn:#6d28d9;--code-str:#047857;--code-cm:#6b7280;--code-num:#0369a1;
+}
+:root[data-theme="auto"] {
+  --bg:#fafafa;--bg-card:#ffffff;--bg-code:#f4f4f5;--bg-sidebar:#f4f4f5;
+  --text:#18181b;--text-muted:#71717a;--text-heading:#09090b;
+  --border:#e4e4e7;--hover:#f4f4f5;--nav-bg:rgba(250,250,250,0.97);
+  --accent:#3b82f6;--accent2:#8b5cf6;--accent3:#10b981;--accent4:#f59e0b;--accent5:#ec4899;
+  --hero-grad:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 50%,#eff6ff 100%);
+  --sidebar-active:rgba(59,130,246,0.1);--tag-bg:rgba(59,130,246,0.08);--tag-border:rgba(59,130,246,0.2);
+  --code-key:#dc2626;--code-fn:#7c3aed;--code-str:#065f46;--code-cm:#6b7280;--code-num:#1d4ed8;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);line-height:1.7;scroll-behavior:smooth;transition:background .3s,color .3s;}
+a{color:var(--accent);text-decoration:none;}a:hover{opacity:.8;}
+code{font-family:'Fira Code','JetBrains Mono','Consolas',monospace;font-size:.85em;background:var(--bg-code);padding:1px 6px;border-radius:4px;border:1px solid var(--border);}
+
+.hero{text-align:center;padding:52px 20px 36px;background:var(--hero-grad);border-bottom:1px solid var(--border);}
+.hero h1{font-size:2.4em;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;font-weight:800;}
+.hero p{color:var(--text-muted);font-size:1.02em;max-width:700px;margin:0 auto 18px;}
+.hero-badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;}
+.badge{padding:4px 14px;border-radius:20px;font-size:.82em;border:1px solid var(--border);color:var(--text-muted);background:var(--bg-card);}
+.theme-btns{display:flex;gap:6px;justify-content:center;}
+.theme-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.82em;cursor:pointer;transition:all .2s;}
+.theme-btn.active,.theme-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.topnav-wrapper{position:sticky;top:0;z-index:200;background:var(--nav-bg);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:8px 12px;}
+.topnav-inner{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.topnav-label{font-size:.78em;color:var(--text-muted);font-weight:600;margin-right:4px;white-space:nowrap;}
+.nav-btn{padding:4px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.79em;cursor:pointer;white-space:nowrap;transition:all .2s;}
+.nav-btn:hover,.nav-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.layout{display:flex;max-width:1400px;margin:0 auto;}
+.sidebar{width:230px;flex-shrink:0;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto;border-right:1px solid var(--border);background:var(--bg-sidebar);padding:16px 0;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sidebar::-webkit-scrollbar{width:4px;}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.sidebar-title{font-size:.72em;font-weight:700;color:var(--text-muted);padding:0 16px 8px;text-transform:uppercase;letter-spacing:.06em;}
+.sidebar-item{display:block;padding:7px 16px;font-size:.83em;color:var(--text-muted);border-left:2px solid transparent;transition:all .18s;cursor:pointer;}
+.sidebar-item:hover{background:var(--hover);color:var(--text);}
+.sidebar-item.active{color:var(--accent);background:var(--sidebar-active);border-left-color:var(--accent);font-weight:600;}
+.sidebar-sub{padding-left:28px;font-size:.78em;}
+
+.main{flex:1;min-width:0;padding:0 0 60px;}
+.section{padding:36px 32px;border-bottom:1px solid var(--border);}
+.section:last-child{border-bottom:none;}
+.section[id]{scroll-margin-top:100px;}
+
+.sec-header{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;}
+.ch-num{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.1em;font-weight:700;flex-shrink:0;}
+.sec-titles{flex:1;}
+.sec-titles h2{font-size:1.4em;color:var(--text-heading);}
+.sec-titles .sub{font-size:.82em;color:var(--text-muted);margin-top:4px;}
+.sec-desc{color:var(--text-muted);font-size:.93em;margin-bottom:18px;line-height:1.7;}
+
+.kp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-bottom:18px;}
+.kp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;transition:border-color .2s,box-shadow .2s;}
+.kp-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.1);}
+.kp-card h4{font-size:.95em;margin-bottom:8px;color:var(--accent);}
+.kp-card p{font-size:.86em;color:var(--text-muted);line-height:1.7;}
+.kp-card ul{font-size:.85em;color:var(--text-muted);margin-left:14px;line-height:1.85;}
+
+.code-block{background:var(--bg-code);border:1px solid var(--border);border-radius:10px;overflow:hidden;margin:12px 0;}
+.code-header{padding:8px 16px;background:var(--bg-card);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;font-size:.78em;color:var(--text-muted);}
+.code-lang{background:var(--accent);color:#fff;padding:2px 8px;border-radius:4px;font-size:.85em;font-weight:600;}
+.code-block pre{padding:16px;overflow-x:auto;font-family:'Fira Code','JetBrains Mono',monospace;font-size:.84em;line-height:1.75;}
+.kw{color:var(--code-key);font-weight:600;}.fn{color:var(--code-fn);}.str{color:var(--code-str);}.cm{color:var(--code-cm);font-style:italic;}.num{color:var(--code-num);}
+
+.flow-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:22px;margin:14px 0;}
+.flow-title{font-weight:700;color:var(--accent);margin-bottom:16px;font-size:.95em;}
+
+.tip{padding:14px 18px;border-radius:10px;margin:12px 0;border:1px solid;font-size:.88em;line-height:1.7;}
+.tip-info{background:var(--sidebar-active);border-color:var(--accent);}
+.tip-warn{background:rgba(251,146,60,.08);border-color:var(--accent4);color:var(--text-muted);}
+.tip-success{background:rgba(52,211,153,.08);border-color:var(--accent3);color:var(--text-muted);}
+.tip-danger{background:rgba(248,113,113,.08);border-color:#f87171;color:var(--text-muted);}
+
+.accordion{border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden;}
+.acc-header{padding:13px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;background:var(--bg-card);font-size:.92em;font-weight:600;color:var(--text-heading);transition:background .2s;user-select:none;}
+.acc-header:hover{background:var(--hover);}
+.acc-arrow{font-size:.7em;transition:transform .25s;color:var(--text-muted);}
+.acc-body{display:none;padding:16px 18px;background:var(--bg);border-top:1px solid var(--border);font-size:.88em;color:var(--text-muted);line-height:1.75;}
+.acc-body.open{display:block;}
+.acc-arrow.open{transform:rotate(90deg);}
+
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;}
+.tag{padding:3px 10px;border-radius:20px;font-size:.77em;background:var(--tag-bg);border:1px solid var(--tag-border);color:var(--accent);}
+
+.table-wrap{overflow-x:auto;margin:12px 0;}
+table{width:100%;border-collapse:collapse;font-size:.87em;}
+th{background:var(--bg-card);color:var(--text-heading);font-weight:700;padding:11px 14px;border:1px solid var(--border);text-align:left;}
+td{padding:9px 14px;border:1px solid var(--border);color:var(--text-muted);vertical-align:top;line-height:1.6;}
+tr:hover td{background:var(--hover);}
+.good{color:#34d399;font-weight:600;}.bad{color:#f87171;font-weight:600;}.mid{color:#fb923c;font-weight:600;}
+.best{background:rgba(52,211,153,.07);}
+
+/* Three-layer architecture */
+.arch-layer{border-radius:14px;padding:18px 20px;margin-bottom:14px;border:2px solid;}
+.arch-layer-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;}
+.arch-layer-title{font-weight:700;font-size:1em;}
+.arch-layer-body{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.arch-box{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font-size:.84em;display:flex;align-items:center;gap:6px;}
+.arch-arrow-right{color:var(--text-muted);font-size:1.1em;}
+.arch-side-label{font-size:.8em;color:var(--text-muted);writing-mode:vertical-rl;text-orientation:mixed;padding:0 4px;}
+
+/* Security pyramid */
+.pyramid-wrap{display:flex;justify-content:center;margin:14px 0;}
+.pyramid-inner{width:100%;max-width:500px;}
+.pyr-level{display:flex;align-items:center;justify-content:center;margin:0 auto 3px;border-radius:6px;padding:12px 16px;position:relative;}
+.pyr-content{text-align:center;}
+.pyr-title{font-weight:700;font-size:.95em;}
+.pyr-sub{font-size:.8em;margin-top:3px;opacity:.8;}
+
+/* Interview */
+.interview-box{background:var(--bg-card);border:2px solid var(--accent2);border-radius:14px;padding:22px;margin:16px 0;}
+.interview-step{border-left:3px solid;padding-left:16px;margin-bottom:16px;}
+
+@media(max-width:900px){.sidebar{display:none;}.section{padding:28px 18px;}.hero h1{font-size:1.85em;}}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>RAG 权限管理全解析</h1>
+  <p>向量数据库默认无行级权限——三层防线（接入层 JWT + 检索层 Milvus 过滤 + 返回层二次验证），从文档分级到安全审计全链路拆解</p>
+  <div class="hero-badges">
+    <span class="badge">🔐 三层权限架构</span>
+    <span class="badge">🗄️ Milvus 元数据过滤</span>
+    <span class="badge">🏗️ 分区物理隔离</span>
+    <span class="badge">🛡️ PostgreSQL RLS</span>
+    <span class="badge">📊 安全审计</span>
+    <span class="badge">🎤 面试五层答法</span>
+    <span class="badge"><a href="https://mp.weixin.qq.com/s/M6BiWlGmfijlU9yUQXmRoA" target="_blank" style="color:inherit">📖 原文链接</a></span>
+  </div>
+  <div class="theme-btns">
+    <button class="theme-btn active" onclick="setTheme('dark')">🌙 深色</button>
+    <button class="theme-btn" onclick="setTheme('light')">☀️ 浅色</button>
+    <button class="theme-btn" onclick="setTheme('auto')">🎨 混搭</button>
+  </div>
+</div>
+
+<div class="topnav-wrapper">
+  <div class="topnav-inner">
+    <span class="topnav-label">章节：</span>
+    <button class="nav-btn" onclick="goto('overview')">🗺️ 全览</button>
+    <button class="nav-btn" onclick="goto('why')">🚨 为什么严重</button>
+    <button class="nav-btn" onclick="goto('arch')">🏛️ 三层架构</button>
+    <button class="nav-btn" onclick="goto('metadata')">🔍 元数据过滤</button>
+    <button class="nav-btn" onclick="goto('partition')">🏗️ 分区隔离</button>
+    <button class="nav-btn" onclick="goto('rls')">🛡️ PostgreSQL RLS</button>
+    <button class="nav-btn" onclick="goto('classification')">📚 文档分级</button>
+    <button class="nav-btn" onclick="goto('audit')">📋 安全审计</button>
+    <button class="nav-btn" onclick="goto('cache')">⚡ 权限缓存</button>
+    <button class="nav-btn" onclick="goto('interview')">🎤 面试答法</button>
+    <button class="nav-btn" onclick="goto('summary')">📌 总结</button>
+  </div>
+</div>
+
+<div class="layout">
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-title">目录导航</div>
+  <a class="sidebar-item" onclick="goto('overview')">🗺️ 知识全览思维导图</a>
+  <a class="sidebar-item" onclick="goto('why')">🚨 为什么权限问题严重</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">向量库默认无行级权限</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('why')">银行场景事故案例</a>
+  <a class="sidebar-item" onclick="goto('arch')">🏛️ 三层权限控制架构</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('arch')">接入层：JWT Token</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('arch')">检索层：向量库过滤</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('arch')">返回层：二次验证</a>
+  <a class="sidebar-item" onclick="goto('metadata')">🔍 方案一：元数据过滤</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('metadata')">入库时强制权限字段</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('metadata')">filter_expr 动态构建</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('metadata')">踩坑：搜完再过滤</a>
+  <a class="sidebar-item" onclick="goto('partition')">🏗️ 方案二：分区物理隔离</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('partition')">4096 上限处理</a>
+  <a class="sidebar-item sidebar-sub" onclick="goto('partition')">方案对比表</a>
+  <a class="sidebar-item" onclick="goto('rls')">🛡️ PostgreSQL RLS</a>
+  <a class="sidebar-item" onclick="goto('classification')">📚 文档权限分级体系</a>
+  <a class="sidebar-item" onclick="goto('audit')">📋 安全审计与异常检测</a>
+  <a class="sidebar-item" onclick="goto('cache')">⚡ 权限缓存与 Token 黑名单</a>
+  <a class="sidebar-item" onclick="goto('interview')">🎤 面试五层答题框架</a>
+  <a class="sidebar-item" onclick="goto('summary')">📌 核心结论 + 速查表</a>
+</nav>
+
+<main class="main">
+
+<!-- ===== OVERVIEW ===== -->
+<div class="section" id="overview">
+  <h2 style="color:var(--accent);margin-bottom:18px;font-size:1.3em;">🗺️ 知识全览思维导图</h2>
+
+  <div class="flow-wrap">
+    <div class="flow-title">RAG 权限管理知识地图</div>
+    <svg viewBox="0 0 780 360" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,sans-serif" style="display:block;max-width:780px;margin:0 auto;">
+      <!-- center -->
+      <ellipse cx="390" cy="180" rx="82" ry="40" fill="none" stroke="#38bdf8" stroke-width="2"/>
+      <text x="390" y="175" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="700">RAG 权限管理</text>
+      <text x="390" y="193" text-anchor="middle" fill="#7dd3fc" font-size="10">向量库无行级权限 → 三层防线</text>
+
+      <!-- lines -->
+      <line x1="390" y1="140" x2="390" y2="36" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="310" y1="163" x2="170" y2="82" stroke="#f87171" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="308" y1="180" x2="108" y2="180" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="310" y1="197" x2="170" y2="278" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="470" y1="163" x2="608" y2="82" stroke="#f472b6" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="472" y1="180" x2="660" y2="180" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+      <line x1="470" y1="197" x2="608" y2="278" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4,3" opacity=".8"/>
+
+      <!-- top -->
+      <rect x="274" y="8" rx="8" ry="8" width="232" height="28" fill="none" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="390" y="27" text-anchor="middle" fill="#a5b4fc" font-size="11" font-weight="600">🏛️ 三层架构：接入 + 检索 + 返回</text>
+
+      <!-- left top: metadata filter -->
+      <rect x="52" y="54" rx="8" ry="8" width="122" height="56" fill="none" stroke="#f87171" stroke-width="1.5"/>
+      <text x="113" y="74" text-anchor="middle" fill="#f87171" font-size="11" font-weight="600">🔍 元数据过滤</text>
+      <text x="113" y="90" text-anchor="middle" fill="#f87171" font-size="9.5">filter_expr 动态构建</text>
+      <text x="113" y="102" text-anchor="middle" fill="#f87171" font-size="9.5">逻辑隔离（灵活）</text>
+
+      <!-- left mid: partition -->
+      <rect x="4" y="156" rx="8" ry="8" width="108" height="52" fill="none" stroke="#34d399" stroke-width="1.5"/>
+      <text x="58" y="175" text-anchor="middle" fill="#6ee7b7" font-size="11" font-weight="600">🏗️ 分区隔离</text>
+      <text x="58" y="191" text-anchor="middle" fill="#6ee7b7" font-size="9.5">partition_names</text>
+      <text x="58" y="203" text-anchor="middle" fill="#6ee7b7" font-size="9.5">物理隔离（更安全）</text>
+
+      <!-- left bottom: RLS -->
+      <rect x="52" y="254" rx="8" ry="8" width="122" height="52" fill="none" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="113" y="273" text-anchor="middle" fill="#fdba74" font-size="11" font-weight="600">🛡️ PostgreSQL RLS</text>
+      <text x="113" y="289" text-anchor="middle" fill="#fdba74" font-size="9.5">行级安全策略</text>
+      <text x="113" y="301" text-anchor="middle" fill="#fdba74" font-size="9.5">DB层硬隔离</text>
+
+      <!-- right top: doc classification -->
+      <rect x="606" y="54" rx="8" ry="8" width="122" height="56" fill="none" stroke="#f472b6" stroke-width="1.5"/>
+      <text x="667" y="74" text-anchor="middle" fill="#f9a8d4" font-size="11" font-weight="600">📚 文档分级体系</text>
+      <text x="667" y="90" text-anchor="middle" fill="#f9a8d4" font-size="9.5">公开/内部/敏感/机密</text>
+      <text x="667" y="102" text-anchor="middle" fill="#f9a8d4" font-size="9.5">level 1~4 金字塔</text>
+
+      <!-- right mid: audit -->
+      <rect x="660" y="156" rx="8" ry="8" width="118" height="52" fill="none" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="719" y="175" text-anchor="middle" fill="#fde68a" font-size="11" font-weight="600">📋 安全审计</text>
+      <text x="719" y="191" text-anchor="middle" fill="#fde68a" font-size="9.5">查询留痕</text>
+      <text x="719" y="203" text-anchor="middle" fill="#fde68a" font-size="9.5">异常检测规则</text>
+
+      <!-- right bottom: cache -->
+      <rect x="606" y="254" rx="8" ry="8" width="122" height="52" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="667" y="273" text-anchor="middle" fill="#7dd3fc" font-size="11" font-weight="600">⚡ 权限缓存</text>
+      <text x="667" y="289" text-anchor="middle" fill="#7dd3fc" font-size="9.5">JWT 5min 缓存</text>
+      <text x="667" y="301" text-anchor="middle" fill="#7dd3fc" font-size="9.5">黑名单强制失效</text>
+    </svg>
+  </div>
+
+  <!-- Three-layer architecture diagram from image 3 -->
+  <div class="flow-wrap" style="margin-top:16px;">
+    <div class="flow-title">RAG 系统三层权限控制架构</div>
+    <svg viewBox="0 0 680 300" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,sans-serif" style="display:block;max-width:680px;margin:0 auto;">
+      <!-- Request arrows on left -->
+      <text x="22" y="72" text-anchor="middle" fill="#94a3b8" font-size="10" transform="rotate(-90,22,72)">请求</text>
+      <line x1="30" y1="30" x2="30" y2="105" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrBlueD)"/>
+      <text x="22" y="172" text-anchor="middle" fill="#94a3b8" font-size="10" transform="rotate(-90,22,172)">请求</text>
+      <line x1="30" y1="130" x2="30" y2="205" stroke="#60a5fa" stroke-width="2" marker-end="url(#arrBlueD)"/>
+      <text x="22" y="260" text-anchor="middle" fill="#94a3b8" font-size="10" transform="rotate(-90,22,260)">请求</text>
+      <line x1="30" y1="230" x2="30" y2="285" stroke="#9333ea" stroke-width="2" marker-end="url(#arrPurpleD)"/>
+
+      <!-- Response arrow on right -->
+      <text x="666" y="168" text-anchor="middle" fill="#9333ea" font-size="10" transform="rotate(90,666,168)">响应</text>
+      <line x1="660" y1="280" x2="660" y2="30" stroke="#9333ea" stroke-width="2" marker-end="url(#arrPurpleD)"/>
+
+      <!-- Layer 1: Access -->
+      <rect x="44" y="16" rx="12" ry="12" width="602" height="108" fill="rgba(147,197,253,0.08)" stroke="#60a5fa" stroke-width="1.5"/>
+      <text x="64" y="38" fill="#93c5fd" font-size="12" font-weight="700">接入层：身份认证</text>
+      <rect x="64" y="48" rx="8" ry="8" width="220" height="62" fill="rgba(30,58,95,0.6)" stroke="#60a5fa" stroke-width="1" opacity=".85"/>
+      <text x="174" y="70" text-anchor="middle" fill="#93c5fd" font-size="11">🔑 JWT Token 携带</text>
+      <text x="174" y="86" text-anchor="middle" fill="#94a3b8" font-size="10">用户角色 + 分行信息</text>
+      <text x="174" y="100" text-anchor="middle" fill="#64748b" font-size="9">branch / role / security_level</text>
+      <line x1="284" y1="79" x2="324" y2="79" stroke="#60a5fa" stroke-width="1.5" marker-end="url(#arrBlueD)"/>
+      <rect x="324" y="48" rx="8" ry="8" width="200" height="62" fill="rgba(30,58,95,0.6)" stroke="#60a5fa" stroke-width="1" opacity=".85"/>
+      <text x="424" y="70" text-anchor="middle" fill="#93c5fd" font-size="11">✅ API Gateway 验证</text>
+      <text x="424" y="87" text-anchor="middle" fill="#94a3b8" font-size="10">Token 合法性校验</text>
+      <text x="424" y="100" text-anchor="middle" fill="#64748b" font-size="9">权限上下文向下游传递</text>
+
+      <!-- Layer 2: Retrieval -->
+      <rect x="44" y="134" rx="12" ry="12" width="602" height="88" fill="rgba(134,239,172,0.08)" stroke="#4ade80" stroke-width="1.5"/>
+      <text x="64" y="156" fill="#86efac" font-size="12" font-weight="700">检索层：向量数据库过滤</text>
+      <rect x="64" y="164" rx="8" ry="8" width="220" height="48" fill="rgba(15,40,20,0.6)" stroke="#4ade80" stroke-width="1" opacity=".85"/>
+      <text x="174" y="183" text-anchor="middle" fill="#86efac" font-size="11">🗄️ Milvus 元数据过滤</text>
+      <text x="174" y="200" text-anchor="middle" fill="#94a3b8" font-size="10">expr 条件动态构建</text>
+      <line x1="284" y1="188" x2="324" y2="188" stroke="#4ade80" stroke-width="1.5" marker-end="url(#arrGreenD)"/>
+      <rect x="324" y="164" rx="8" ry="8" width="200" height="48" fill="rgba(15,40,20,0.6)" stroke="#4ade80" stroke-width="1" opacity=".85"/>
+      <text x="424" y="183" text-anchor="middle" fill="#86efac" font-size="11">🏗️ 分区物理隔离</text>
+      <text x="424" y="200" text-anchor="middle" fill="#94a3b8" font-size="10">partition_names 硬隔离</text>
+
+      <!-- Layer 3: Return -->
+      <rect x="44" y="232" rx="12" ry="12" width="602" height="58" fill="rgba(216,180,254,0.08)" stroke="#a855f7" stroke-width="1.5"/>
+      <text x="64" y="254" fill="#d8b4fe" font-size="12" font-weight="700">返回层：二次验证</text>
+      <rect x="64" y="248" rx="6" ry="6" width="186" height="34" fill="rgba(40,20,60,0.6)" stroke="#a855f7" stroke-width="1" opacity=".85"/>
+      <text x="157" y="270" text-anchor="middle" fill="#d8b4fe" font-size="10">🔎 结果权限再次校验</text>
+      <line x1="250" y1="265" x2="282" y2="265" stroke="#a855f7" stroke-width="1.5" marker-end="url(#arrPurpleD)"/>
+      <rect x="282" y="248" rx="6" ry="6" width="186" height="34" fill="rgba(40,20,60,0.6)" stroke="#a855f7" stroke-width="1" opacity=".85"/>
+      <text x="375" y="270" text-anchor="middle" fill="#d8b4fe" font-size="10">🔒 敏感信息脱敏</text>
+
+      <defs>
+        <marker id="arrBlueD" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="#60a5fa"/></marker>
+        <marker id="arrGreenD" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="#4ade80"/></marker>
+        <marker id="arrPurpleD" markerWidth="7" markerHeight="7" refX="3.5" refY="3.5" orient="auto"><path d="M0,0 L7,3.5 L0,7 Z" fill="#a855f7"/></marker>
+      </defs>
+    </svg>
+  </div>
+</div>
+
+<!-- ===== WHY ===== -->
+<div class="section" id="why">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(248,113,113,.15);color:#f87171;">🚨</div>
+    <div class="sec-titles">
+      <h2>为什么 RAG 系统的权限问题这么严重</h2>
+      <div class="sub">向量数据库的设计目标是语义检索，不是权限管理</div>
+    </div>
+  </div>
+
+  <div class="tip tip-danger">
+    🚨 <strong>面试官的一句话：</strong>"向量数据库默认没有行级权限，所有用户看到所有数据。你没有做权限管理，这套系统根本不能上线。"<br><br>
+    <strong>真实事故场景：</strong>某公司把内部知识库做成 RAG，HR 把薪资文件上传到知识库。一名普通员工问"公司的绩效薪酬结构是怎么定的"，RAG 语义检索找到了最相关的文档——正好是高管薪资福利说明，系统把内容直接返回给这位员工。
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4>🔍 根本原因</h4>
+      <p>Milvus、Qdrant、Weaviate 等主流向量数据库，默认状态下所有存入 Collection 的向量对所有查询都是可见的。<strong>没有类似关系型数据库的行级安全（Row Level Security）</strong>。不在应用层主动管控，所有用户的检索结果集完全相同。</p>
+    </div>
+    <div class="kp-card">
+      <h4>🏦 银行场景的合规红线</h4>
+      <ul>
+        <li>不同分行的客户数据必须物理隔离（监管要求）</li>
+        <li>不同岗位能看到的文件集合完全不同</li>
+        <li>机密报告、并购计划只有极少数人有资质查阅</li>
+        <li>违规不只是产品缺陷，是<strong>合规风险</strong>，严重会引发监管处罚</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4>👥 拓业智询的用户权限差异</h4>
+      <ul>
+        <li><strong>客户经理：</strong>产品手册、行业政策，日常销售支持</li>
+        <li><strong>风控专员：</strong>风险报告、客户评级，不能看其他分行数据</li>
+        <li><strong>管理层：</strong>可跨分行查询，可访问高级别机密报告</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ARCH ===== -->
+<div class="section" id="arch">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent);">🏛️</div>
+    <div class="sec-titles">
+      <h2>三层权限控制架构</h2>
+      <div class="sub">接入层 + 检索层 + 返回层，三道防线缺一不可</div>
+    </div>
+  </div>
+
+  <!-- Layer 1: JWT Token -->
+  <div class="arch-layer" style="border-color:var(--accent);background:rgba(56,189,248,.04);">
+    <div class="arch-layer-head">
+      <span style="font-size:1.3em;">🔑</span>
+      <div class="arch-layer-title" style="color:var(--accent);">第一层：接入层身份认证</div>
+    </div>
+    <p style="font-size:.87em;color:var(--text-muted);margin-bottom:12px;">用户登录后签发 JWT Token，payload 里携带核心权限上下文，API Gateway 校验 Token 合法性后解析权限信息向下游传递，无需每次查数据库。</p>
+    <div class="code-block">
+      <div class="code-header"><span>JWT Token Payload 结构</span><span class="code-lang">JSON</span></div>
+      <pre>{
+  <span class="str">"user_id"</span>: <span class="str">"emp_20041"</span>,
+  <span class="str">"name"</span>: <span class="str">"张伟"</span>,
+  <span class="str">"branch"</span>: <span class="str">"上海浦东分行"</span>,         <span class="cm">// 所属分行</span>
+  <span class="str">"role"</span>: <span class="str">"client_manager"</span>,          <span class="cm">// 角色</span>
+  <span class="str">"security_level"</span>: <span class="num">2</span>,              <span class="cm">// 安全级别 1-4</span>
+  <span class="str">"departments"</span>: [<span class="str">"对公业务部"</span>],
+  <span class="str">"exp"</span>: <span class="num">1711382400</span>
+}</pre>
+    </div>
+    <div class="table-wrap" style="margin-top:10px;">
+      <table>
+        <thead><tr><th>security_level</th><th>含义</th><th>典型角色</th></tr></thead>
+        <tbody>
+          <tr><td><strong>1</strong></td><td class="good">公开</td><td>所有员工</td></tr>
+          <tr><td><strong>2</strong></td><td>内部</td><td>客户经理、柜员</td></tr>
+          <tr><td><strong>3</strong></td><td class="mid">敏感</td><td>风控、合规</td></tr>
+          <tr><td><strong>4</strong></td><td class="bad">机密</td><td>行级管理层</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Layer 2 -->
+  <div class="arch-layer" style="border-color:var(--accent3);background:rgba(52,211,153,.04);">
+    <div class="arch-layer-head">
+      <span style="font-size:1.3em;">🗄️</span>
+      <div class="arch-layer-title" style="color:var(--accent3);">第二层：检索层向量数据库过滤（核心，最易漏掉）</div>
+    </div>
+    <p style="font-size:.87em;color:var(--text-muted);">两种方案：<strong>元数据过滤（逻辑隔离）</strong>和<strong>分区隔离（物理隔离）</strong>，详见后续章节。</p>
+  </div>
+
+  <!-- Layer 3 -->
+  <div class="arch-layer" style="border-color:var(--accent2);background:rgba(129,140,248,.04);">
+    <div class="arch-layer-head">
+      <span style="font-size:1.3em;">🔎</span>
+      <div class="arch-layer-title" style="color:var(--accent2);">第三层：返回层二次验证</div>
+    </div>
+    <p style="font-size:.87em;color:var(--text-muted);">检索结果出来之后，在返回给用户之前，再做一次权限校验 + 敏感信息脱敏。防止第二层出现配置错误或边界情况时数据泄露的<strong>最后一道防线</strong>。</p>
+  </div>
+</div>
+
+<!-- ===== METADATA ===== -->
+<div class="section" id="metadata">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(248,113,113,.15);color:#f87171;">🔍</div>
+    <div class="sec-titles">
+      <h2>方案一：Milvus 元数据过滤（逻辑隔离）</h2>
+      <div class="sub">在 collection.search() 的 expr 参数里直接带上过滤条件，灵活但依赖代码写对</div>
+    </div>
+  </div>
+
+  <!-- Index time -->
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📥 入库时强制携带权限元数据（4个必填字段）</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="code-block">
+        <div class="code-header"><span>index_document — 入库时强制权限标记，缺字段则拒绝入库</span><span class="code-lang">Python</span></div>
+        <pre><span class="kw">def</span> <span class="fn">index_document</span>(doc_path: <span class="fn">str</span>, metadata: <span class="fn">dict</span>):
+    <span class="str">"""文档入库时必须标记权限信息"""</span>
+    required_fields = [<span class="str">'branch'</span>, <span class="str">'department'</span>, <span class="str">'security_level'</span>, <span class="str">'creator'</span>]
+    <span class="kw">for</span> field <span class="kw">in</span> required_fields:
+        <span class="kw">if</span> field <span class="kw">not in</span> metadata:
+            <span class="kw">raise</span> <span class="fn">ValueError</span>(<span class="fn">f</span><span class="str">"缺少权限字段: {field}"</span>)
+
+    <span class="cm"># security_level: 1=公开, 2=内部, 3=敏感, 4=机密</span>
+    chunk_metadata = {
+        **metadata,
+        <span class="str">'indexed_at'</span>: datetime.<span class="fn">now</span>().<span class="fn">isoformat</span>(),
+        <span class="str">'doc_id'</span>: <span class="fn">generate_doc_id</span>(doc_path)
+    }
+    <span class="cm"># 继续处理分块和向量化...</span></pre>
+      </div>
+      <p style="font-size:.86em;color:var(--text-muted);margin-top:8px;">如果入库时没有权限标记，后面的过滤就没有任何依据。四个字段是权限管理正常工作的前提，缺一不可。</p>
+    </div>
+  </div>
+
+  <!-- Search with permission -->
+  <div class="code-block">
+    <div class="code-header"><span>search_with_permission — 搜索时动态构建 filter_expr（核心）</span><span class="code-lang">Python</span></div>
+    <pre><span class="kw">from</span> pymilvus <span class="kw">import</span> Collection, connections
+
+connections.<span class="fn">connect</span>(<span class="str">"default"</span>, host=<span class="str">"localhost"</span>, port=<span class="str">"19530"</span>)
+collection = <span class="fn">Collection</span>(<span class="str">"documents"</span>)
+
+<span class="kw">def</span> <span class="fn">search_with_permission</span>(
+    query_embedding: <span class="fn">list</span>,
+    user_branch: <span class="fn">str</span>,       <span class="cm"># 用户所属分行</span>
+    user_role: <span class="fn">str</span>,         <span class="cm"># 用户角色</span>
+    top_k: <span class="fn">int</span> = <span class="num">10</span>
+) -> <span class="fn">list</span>:
+    <span class="cm"># 动态构建权限过滤条件</span>
+    <span class="cm"># 规则：只能看到本分行的文档，或者公共文档，且安全级别不超过用户等级</span>
+    filter_expr = (
+        <span class="fn">f</span><span class="str">'(branch == "{user_branch}" or branch == "公共") '</span>
+        <span class="fn">f</span><span class="str">'and security_level &lt;= {get_security_level(user_role)}'</span>
+    )
+
+    results = collection.<span class="fn">search</span>(
+        data=[query_embedding],
+        anns_field=<span class="str">"embedding"</span>,
+        param={<span class="str">"metric_type"</span>: <span class="str">"COSINE"</span>, <span class="str">"params"</span>: {<span class="str">"nprobe"</span>: <span class="num">10</span>}},
+        limit=top_k,
+        expr=filter_expr,   <span class="cm"># 关键：在向量搜索时就过滤，不是搜完再过滤！</span>
+        output_fields=[<span class="str">"text"</span>, <span class="str">"source"</span>, <span class="str">"branch"</span>, <span class="str">"security_level"</span>]
+    )
+    <span class="kw">return</span> results</pre>
+  </div>
+
+  <div class="tip tip-danger">
+    🚨 <strong>真实踩坑：搜完再过滤导致召回率极低</strong><br><br>
+    错误做法：先向量搜出 Top-K，再逐条判断权限，过滤掉没权限的。<br>
+    <strong>问题：</strong>如果用户有权限看的文档很少，Top-K 基本都被过滤掉了，最终返回可能只有 2 条甚至 0 条。<br><br>
+    <strong>正确做法：</strong>在 <code>collection.search()</code> 的 <code>expr</code> 参数里直接带过滤条件，让 Milvus 在向量搜索阶段就过滤，搜索完的结果全部满足权限条件。
+  </div>
+</div>
+
+<!-- ===== PARTITION ===== -->
+<div class="section" id="partition">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent3);">🏗️</div>
+    <div class="sec-titles">
+      <h2>方案二：Milvus 分区物理隔离（更严格）</h2>
+      <div class="sub">每个分行的数据存入独立 Partition，即使代码有 bug 也无法跨分区访问</div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>分区创建 + 插入 + 搜索（只在授权分区内检索）</span><span class="code-lang">Python</span></div>
+    <pre><span class="cm"># 按分行创建独立分区，物理隔离</span>
+<span class="kw">def</span> <span class="fn">create_branch_partition</span>(collection: Collection, branch: <span class="fn">str</span>):
+    partition_name = <span class="fn">f</span><span class="str">"branch_{branch.replace(' ', '_')}"</span>
+    <span class="kw">if not</span> collection.<span class="fn">has_partition</span>(partition_name):
+        collection.<span class="fn">create_partition</span>(partition_name)
+
+<span class="cm"># 插入时指定分区</span>
+<span class="kw">def</span> <span class="fn">insert_document</span>(collection, doc, branch):
+    partition_name = <span class="fn">f</span><span class="str">"branch_{branch}"</span>
+    collection.<span class="fn">insert</span>(data=[doc], partition_name=partition_name)
+
+<span class="cm"># 搜索时只搜索有权限的分区</span>
+<span class="kw">def</span> <span class="fn">search_authorized_partitions</span>(collection, embedding, user_branches):
+    partition_names = [<span class="fn">f</span><span class="str">"branch_{b}"</span> <span class="kw">for</span> b <span class="kw">in</span> user_branches]
+    results = collection.<span class="fn">search</span>(
+        data=[embedding],
+        anns_field=<span class="str">"embedding"</span>,
+        param={<span class="str">"metric_type"</span>: <span class="str">"COSINE"</span>},
+        limit=<span class="num">10</span>,
+        partition_names=partition_names   <span class="cm"># 只在授权分区搜索，物理硬隔离</span>
+    )
+    <span class="kw">return</span> results</pre>
+  </div>
+
+  <div class="tip tip-warn">
+    ⚠️ <strong>重要限制：Milvus 单个 Collection 最多支持 4096 个分区</strong><br>
+    大型银行分行可能超过 4096 个。解决方案：<strong>按大区建分区</strong>（华东区、华南区、华北区等），<strong>分区内再用元数据过滤</strong>做分行级别隔离。分区数量可控，同时保留分行级隔离能力。
+  </div>
+
+  <!-- Comparison table from image 2 -->
+  <div class="table-wrap" style="margin-top:16px;">
+    <table>
+      <thead>
+        <tr>
+          <th>维度</th>
+          <th>元数据过滤</th>
+          <th class="best-col" style="background:rgba(52,211,153,.15);color:var(--accent3);">分区物理隔离</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>隔离方式</strong></td>
+          <td>逻辑隔离</td>
+          <td class="good">物理隔离</td>
+        </tr>
+        <tr>
+          <td><strong>安全等级</strong></td>
+          <td class="mid">中</td>
+          <td class="good">高</td>
+        </tr>
+        <tr>
+          <td><strong>灵活性</strong></td>
+          <td class="good">高 — 动态条件</td>
+          <td>低 — 固定分区</td>
+        </tr>
+        <tr>
+          <td><strong>性能</strong></td>
+          <td>稍慢 — 每次过滤</td>
+          <td class="good">快 — 分区裁剪</td>
+        </tr>
+        <tr>
+          <td><strong>适用场景</strong></td>
+          <td>权限规则复杂</td>
+          <td class="good">数据严格隔离</td>
+        </tr>
+        <tr>
+          <td><strong>分区数上限</strong></td>
+          <td>无限制</td>
+          <td class="bad">4096 个</td>
+        </tr>
+        <tr>
+          <td><strong>推荐场景</strong></td>
+          <td>规则灵活，多维权限组合</td>
+          <td class="good">银行、政府等高安全要求场景</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="kp-grid" style="margin-top:12px;">
+    <div class="kp-card" style="border-color:var(--accent3);">
+      <h4>✅ 数据安全要求高 → 优先选分区</h4>
+      <p>即使检索代码逻辑有 bug，Milvus 物理上就不会去访问其他分区的数据。相当于在数据库层面做了一道硬隔离，是最安全的方案。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent);">
+      <h4>✅ 规则灵活 → 优先选元数据过滤</h4>
+      <p>当权限规则复杂（多维度组合，如分行 + 部门 + 岗位 + 文档类型），元数据过滤的动态 expr 构建更灵活，而分区方案很难覆盖这种多维度组合。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== RLS ===== -->
+<div class="section" id="rls">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:var(--accent4);">🛡️</div>
+    <div class="sec-titles">
+      <h2>关系型数据库的行级安全 RLS</h2>
+      <div class="sub">文档元数据存在 PostgreSQL 里，即使应用代码有 bug 也不会泄露</div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>PostgreSQL RLS 策略 — 数据库层面自动过滤</span><span class="code-lang">SQL</span></div>
+    <pre><span class="cm">-- 启用 RLS</span>
+<span class="kw">ALTER TABLE</span> documents <span class="kw">ENABLE ROW LEVEL SECURITY</span>;
+
+<span class="cm">-- 策略一：只能看到自己分行的文档</span>
+<span class="kw">CREATE POLICY</span> branch_isolation <span class="kw">ON</span> documents
+    <span class="kw">USING</span> (branch = <span class="fn">current_user_branch</span>());
+
+<span class="cm">-- 策略二：安全级别过滤</span>
+<span class="kw">CREATE POLICY</span> security_level_check <span class="kw">ON</span> documents
+    <span class="kw">USING</span> (security_level &lt;= <span class="fn">get_user_security_level</span>());</pre>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>应用层注入权限上下文（每次查询前执行）</span><span class="code-lang">SQL</span></div>
+    <pre><span class="cm">-- 应用层在每次查询前通过 SET LOCAL 注入用户上下文</span>
+<span class="kw">SET LOCAL</span> app.user_branch = <span class="str">'上海浦东分行'</span>;
+<span class="kw">SET LOCAL</span> app.security_level = <span class="str">'2'</span>;
+
+<span class="cm">-- 之后执行 SELECT，PostgreSQL 自动过滤超权数据</span>
+<span class="kw">SELECT</span> * <span class="kw">FROM</span> documents;  <span class="cm">-- RLS 自动过滤，普通员工看不到超权行</span></pre>
+  </div>
+
+  <div class="tip tip-success">
+    ✅ <strong>RLS 的核心价值：</strong>权限控制在数据库层面生效，不在应用代码里。即使应用层写了 <code>SELECT * FROM documents</code> 没有加任何 WHERE 条件，PostgreSQL 也会自动根据当前会话权限过滤结果。应用代码有 bug 也不会泄露超权数据。
+  </div>
+</div>
+
+<!-- ===== CLASSIFICATION ===== -->
+<div class="section" id="classification">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(244,114,182,.15);color:var(--accent5);">📚</div>
+    <div class="sec-titles">
+      <h2>文档权限分级体系</h2>
+      <div class="sub">银行 RAG 文档权限四层金字塔</div>
+    </div>
+  </div>
+
+  <!-- Pyramid from image 1 -->
+  <div class="pyramid-wrap">
+    <div class="pyramid-inner">
+      <!-- Level 4: 机密 -->
+      <div class="pyr-level" style="width:26%;background:#7f1d1d;border:2px solid #dc2626;color:#fca5a5;">
+        <div class="pyr-content">
+          <div class="pyr-title">机密文档 (level=4)</div>
+          <div class="pyr-sub">高管薪酬 · 并购计划</div>
+        </div>
+      </div>
+      <!-- Level 3: 敏感 -->
+      <div class="pyr-level" style="width:46%;background:#7c2d12;border:2px solid #ea580c;color:#fed7aa;">
+        <div class="pyr-content">
+          <div class="pyr-title">敏感文档 (level=3)</div>
+          <div class="pyr-sub">客户数据 · 风险报告</div>
+        </div>
+      </div>
+      <!-- Level 2: 内部 -->
+      <div class="pyr-level" style="width:66%;background:#1e3a5f;border:2px solid #3b82f6;color:#bfdbfe;">
+        <div class="pyr-content">
+          <div class="pyr-title">内部文档 (level=2)</div>
+          <div class="pyr-sub">操作手册 · 内部规定</div>
+        </div>
+      </div>
+      <!-- Level 1: 公开 -->
+      <div class="pyr-level" style="width:86%;background:#0f2d4a;border:2px solid #0ea5e9;color:#bae6fd;">
+        <div class="pyr-content">
+          <div class="pyr-title">公开文档 (security_level=1)</div>
+          <div class="pyr-sub">产品介绍 · 行业政策 · 公开年报</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="kp-grid" style="margin-top:16px;">
+    <div class="kp-card" style="border-color:#bae6fd;">
+      <h4 style="color:#bae6fd;">Level 1：公开文档</h4>
+      <p>产品介绍手册、行业政策解读、公开年报。<strong>全行所有员工</strong>都可查询。覆盖 80% 以上的日常咨询场景，是 RAG 的主要知识来源。</p>
+    </div>
+    <div class="kp-card" style="border-color:#93c5fd;">
+      <h4 style="color:#93c5fd;">Level 2：内部文档</h4>
+      <p>操作手册、内部管理规定、业务流程文件。<strong>正式在职员工</strong>可查，外包人员和临时工不在权限范围内。</p>
+    </div>
+    <div class="kp-card" style="border-color:#fb923c;">
+      <h4 style="color:#fb923c;">Level 3：敏感文档</h4>
+      <p>客户数据报告、风险评级结果、贷款审批记录。只有<strong>风控、合规、信贷岗位</strong>的员工可以访问，且限制在本分行范围内。</p>
+    </div>
+    <div class="kp-card" style="border-color:#f87171;">
+      <h4 style="color:#f87171;">Level 4：机密文档</h4>
+      <p>高管薪酬方案、并购谈判材料、监管沟通记录。只有<strong>行级管理层和授权人员</strong>才能访问，通常还需要二次审批确认。</p>
+    </div>
+  </div>
+
+  <div class="tip tip-info">
+    💡 <strong>文档入库审核流程：</strong>文档提交入库时，必须由部门负责人指定安全级别，经合规团队复审，才能正式进入知识库。文档权限标签一旦设定，只有合规团队可以修改，留有完整变更记录。
+  </div>
+</div>
+
+<!-- ===== AUDIT ===== -->
+<div class="section" id="audit">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,191,36,.15);color:#fbbf24;">📋</div>
+    <div class="sec-titles">
+      <h2>安全审计：查到的每一条记录都要留痕</h2>
+      <div class="sub">权限控制做好了还不够，还要知道系统实际在做什么</div>
+    </div>
+  </div>
+
+  <div class="code-block">
+    <div class="code-header"><span>每次 RAG 查询的审计日志结构</span><span class="code-lang">Python</span></div>
+    <pre>audit_log = {
+    <span class="str">"timestamp"</span>: <span class="str">"2024-03-25T14:32:10.123Z"</span>,
+    <span class="str">"user_id"</span>: <span class="str">"emp_20041"</span>,
+    <span class="str">"user_branch"</span>: <span class="str">"上海浦东分行"</span>,
+    <span class="str">"user_role"</span>: <span class="str">"client_manager"</span>,
+    <span class="str">"query"</span>: <span class="str">"客户的授信额度上限是多少"</span>,
+    <span class="str">"retrieved_doc_ids"</span>: [<span class="str">"doc_001"</span>, <span class="str">"doc_045"</span>, <span class="str">"doc_112"</span>],
+    <span class="str">"retrieved_doc_security_levels"</span>: [<span class="num">1</span>, <span class="num">2</span>, <span class="num">2</span>],
+    <span class="str">"response_generated"</span>: <span class="kw">True</span>,
+    <span class="str">"session_id"</span>: <span class="str">"sess_abc123"</span>
+}</pre>
+  </div>
+
+  <div class="kp-grid" style="margin-top:14px;">
+    <div class="kp-card" style="border-color:#f87171;">
+      <h4 style="color:#f87171;">⚠️ 异常检测规则一</h4>
+      <p>单用户 1 小时内查询超过 <strong>200 次</strong>，触发告警。可能是自动化脚本批量爬取知识库内容。</p>
+    </div>
+    <div class="kp-card" style="border-color:#fb923c;">
+      <h4 style="color:#fb923c;">⚠️ 异常检测规则二</h4>
+      <p>单用户在 10 分钟内连续检索到 security_level=3 的文档超过 <strong>50 份</strong>，触发风控预警。</p>
+    </div>
+    <div class="kp-card" style="border-color:#fbbf24;">
+      <h4 style="color:#fbbf24;">⚠️ 异常检测规则三</h4>
+      <p>非工作时间（22:00~06:00）出现<strong>大量查询行为</strong>，通知管理员。上线前三个月发现两次异常情况。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== CACHE ===== -->
+<div class="section" id="cache">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent);">⚡</div>
+    <div class="sec-titles">
+      <h2>权限缓存：别让权限查询拖垮性能</h2>
+      <div class="sub">JWT Token 缓存权限，5 分钟有效期；权限降级需 Token 黑名单</div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card" style="border-color:var(--accent);">
+      <h4>🐌 不缓存的代价</h4>
+      <p>每次 RAG 查询都去数据库查用户权限（分行、角色、安全级别、授权分区），额外增加 <strong>50~100ms</strong> 延迟，用户感受到的响应时间明显变长。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent3);">
+      <h4>✅ JWT Token 缓存权限（5 分钟）</h4>
+      <p>用户登录时一次性查出完整权限信息签入 Token，后续每次请求直接从 Token 解析，不查数据库。Token 过期后自动刷新权限信息。</p>
+    </div>
+    <div class="kp-card" style="border-color:#f87171;">
+      <h4>🚨 权限降级必须用 Token 黑名单</h4>
+      <p>员工被停职等紧急降权场景，不能等 Token 自然过期（最长 5 分钟延迟）。需要维护一个 <strong>Token 黑名单</strong>，收到请求时先检查黑名单，强制让旧 Token 立即失效。</p>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📌 权限晋升 vs 权限降级的处理差异</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>场景</th><th>示例</th><th>处理方式</th><th>延迟</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>权限晋升</strong></td>
+              <td>客户经理→风控专员</td>
+              <td>等待旧 Token 自然过期（5分钟），下次登录获取新 Token</td>
+              <td class="mid">最多 5 分钟</td>
+            </tr>
+            <tr>
+              <td><strong>权限降级</strong></td>
+              <td>员工被停职</td>
+              <td>立即加入 Token 黑名单，所有请求校验黑名单，强制失效</td>
+              <td class="good">立即生效</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== INTERVIEW ===== -->
+<div class="section" id="interview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(129,140,248,.15);color:var(--accent2);">🎤</div>
+    <div class="sec-titles">
+      <h2>面试怎么答 RAG 权限管理？</h2>
+      <div class="sub">五层递进，前三层通过，第四层有实战经验，第五层加分</div>
+    </div>
+  </div>
+
+  <div class="interview-box">
+    <div class="interview-step" style="border-color:#f87171;">
+      <strong style="color:#f87171;">第一层：说清楚问题的严重性</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "向量数据库默认没有行级权限，不做处理所有用户看到所有数据。在银行、医疗、政府等场景这是合规红线，严重会引发监管处罚，不只是产品缺陷。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent);">
+      <strong style="color:var(--accent);">第二层：说三层架构</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "接入层用 JWT Token 携带权限上下文（分行、角色、安全级别）；检索层在向量数据库的 search() 里通过 expr 或 partition_names 做权限过滤；返回层对结果做二次验证和敏感信息脱敏。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent3);">
+      <strong style="color:var(--accent3);">第三层：说两种 Milvus 方案的区别</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "元数据过滤是逻辑隔离，灵活但依赖代码正确性；分区隔离是物理隔离，安全但分区数量有上限（4096），适合按大区建分区再用元数据做细粒度过滤。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent4);">
+      <strong style="color:var(--accent4);">第四层：说踩过的坑（实战经验）</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "搜完再过滤会导致召回率极低，正确做法是搜索时就带 expr 过滤。分区数量有 4096 上限，大型机构要注意。权限查询缓存在 Token 里避免延迟；权限降级需要 Token 黑名单而不是等自然过期。"
+      </p>
+    </div>
+    <div class="interview-step" style="border-color:var(--accent2);margin-bottom:0;">
+      <strong style="color:var(--accent2);">第五层：加分项</strong>
+      <p style="font-size:.88em;color:var(--text-muted);margin-top:6px;">
+        "关系型数据库的文档元数据用 PostgreSQL RLS 在数据库层面做行级安全，即使应用代码有 bug 也不会泄露。完整的安全审计日志和异常检测规则（200次/小时、敏感文档批量访问、非工作时间异常），能在数据泄露前发现问题。"
+      </p>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📝 高频追问：向量数据库检索层权限过滤的细节？</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <ul style="margin:8px 0 0 16px;line-height:2.1;">
+        <li>必须在 <code>collection.search()</code> 的 <code>expr</code> 参数里直接带过滤，而不是搜完再过滤</li>
+        <li><code>filter_expr</code> 同时处理两个维度：<strong>分行隔离</strong>（branch == user_branch or branch == "公共"）和<strong>安全级别过滤</strong>（security_level &lt;= user_level）</li>
+        <li>入库时必须强制携带 branch / department / security_level / creator 四个字段</li>
+        <li>分区方案：把分行名映射为 partition_name，搜索时传入 user_branches 对应的 partition_names 列表</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="accordion">
+    <div class="acc-header" onclick="toggleAcc(this)">
+      <span>📝 高频追问：不同分行数据怎么物理隔离？</span>
+      <span class="acc-arrow">▶</span>
+    </div>
+    <div class="acc-body">
+      <p>两层方案结合使用：</p>
+      <ul style="margin:10px 0 0 16px;line-height:2.1;">
+        <li><strong>向量数据库层：</strong>按大区建 Partition（华东/华南/华北等），Partition 内再用元数据过滤做分行级隔离，避免超过 4096 上限</li>
+        <li><strong>关系型数据库层：</strong>PostgreSQL RLS 策略 <code>USING (branch = current_user_branch())</code>，数据库层面硬隔离</li>
+        <li><strong>接入层：</strong>JWT Token 携带 branch 字段，API Gateway 校验后向下游传递，避免每次查数据库</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<!-- ===== SUMMARY ===== -->
+<div class="section" id="summary">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent);">📌</div>
+    <div class="sec-titles">
+      <h2>核心结论</h2>
+      <div class="sub">RAG 权限管理是工程完整性问题，不是算法问题</div>
+    </div>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card" style="border-color:var(--accent);">
+      <h4>核心认知</h4>
+      <p>向量数据库默认没有权限控制，不在应用层主动建立三层防线，所有用户的检索结果集完全相同。这在金融、医疗、政府场景是合规红线。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent3);">
+      <h4>检索层是关键</h4>
+      <p>在 <code>collection.search()</code> 的 <code>expr</code> 参数里直接带过滤，不能搜完再过滤（会导致召回率极低）。高安全要求用分区物理隔离，但注意 4096 上限。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent4);">
+      <h4>数据库层硬隔离</h4>
+      <p>PostgreSQL RLS 在数据库层面做行级安全，即使应用代码有 bug 也不会泄露超权数据。权限降级场景必须维护 Token 黑名单。</p>
+    </div>
+    <div class="kp-card" style="border-color:var(--accent2);">
+      <h4>审计是最后保障</h4>
+      <p>记录每次检索的用户、查询、结果，配置异常检测规则，能在数据泄露前发现问题苗头。审计日志是权限体系完整性的证明。</p>
+    </div>
+  </div>
+
+  <!-- Cheatsheet -->
+  <div class="flow-wrap" style="margin-top:18px;">
+    <div class="flow-title">📋 RAG 权限管理核心速查表</div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>组件 / 决策</th><th>推荐方案</th><th>关键细节</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>接入层认证</td><td>JWT Token（有效期 5 分钟）</td><td>payload 携带 branch / role / security_level，无需每次查 DB</td></tr>
+          <tr><td>权限降级</td><td>Token 黑名单强制失效</td><td>不能等自然过期；权限晋升等自然过期即可</td></tr>
+          <tr><td>检索层过滤</td><td>expr 参数内置过滤（搜索时过滤）</td><td>不能搜完再过滤，会导致召回率极低</td></tr>
+          <tr><td>分行隔离方案</td><td>分区物理隔离（高安全）+ 元数据过滤（细粒度）组合</td><td>按大区建分区，分区内用 expr 过滤分行</td></tr>
+          <tr><td>分区数上限</td><td>4096 个 / Collection</td><td>大型机构按大区建分区，避免超限</td></tr>
+          <tr><td>关系型 DB 隔离</td><td>PostgreSQL RLS</td><td>SET LOCAL 注入会话上下文，DB 层自动过滤超权行</td></tr>
+          <tr><td>文档分级</td><td>level 1~4（公开/内部/敏感/机密）</td><td>入库时强制 branch + department + security_level + creator</td></tr>
+          <tr><td>异常检测</td><td>查询频率 + 敏感文档访问量 + 非工作时间</td><td>200次/小时 · 10分钟50份敏感文档 · 22:00~06:00</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="tags">
+    <span class="tag">RAG 权限管理</span>
+    <span class="tag">向量数据库</span>
+    <span class="tag">Milvus</span>
+    <span class="tag">元数据过滤</span>
+    <span class="tag">分区物理隔离</span>
+    <span class="tag">JWT Token</span>
+    <span class="tag">Token 黑名单</span>
+    <span class="tag">PostgreSQL RLS</span>
+    <span class="tag">行级安全</span>
+    <span class="tag">文档分级</span>
+    <span class="tag">安全审计</span>
+    <span class="tag">拓业智询</span>
+    <span class="tag">吴师兄学大模型</span>
+  </div>
+</div>
+
+</main>
+</div>
+
+<script>
+function setTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+function goto(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function toggleAcc(header) {
+  const body = header.nextElementSibling;
+  const arrow = header.querySelector('.acc-arrow');
+  body.classList.toggle('open');
+  arrow.classList.toggle('open');
+}
+
+const sectionIds = ['overview','why','arch','metadata','partition','rls','classification','audit','cache','interview','summary'];
+const sidebarItems = document.querySelectorAll('.sidebar-item');
+
+function updateSidebar() {
+  let current = sectionIds[0];
+  for (const id of sectionIds) {
+    const el = document.getElementById(id);
+    if (el && el.getBoundingClientRect().top <= 160) current = id;
+  }
+  sidebarItems.forEach(item => {
+    item.classList.remove('active');
+    if (item.getAttribute('onclick') && item.getAttribute('onclick').includes("'" + current + "'")) {
+      item.classList.add('active');
+    }
+  });
+}
+window.addEventListener('scroll', updateSidebar, {passive: true});
+updateSidebar();
+</script>
+</body>
+</html>

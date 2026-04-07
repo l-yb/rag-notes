@@ -1,0 +1,943 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG 系统设计全览</title>
+<style>
+:root[data-theme="dark"] {
+  --bg:#0f172a;--bg-card:#1e293b;--bg-code:#0d1117;--bg-sidebar:#111827;
+  --text:#e2e8f0;--text-muted:#94a3b8;--text-heading:#f8fafc;
+  --border:#334155;--hover:#2d3a4f;--nav-bg:rgba(15,23,42,0.95);
+  --accent:#38bdf8;--accent2:#818cf8;--accent3:#34d399;--accent4:#fb923c;--accent5:#f472b6;
+  --hero-grad:linear-gradient(135deg,#0f172a 0%,#1e1b4b 50%,#0f172a 100%);
+  --sidebar-active:rgba(56,189,248,0.15);--tag-bg:rgba(56,189,248,0.1);--tag-border:rgba(56,189,248,0.25);
+  --code-key:#ff7b72;--code-fn:#d2a8ff;--code-str:#a5d6ff;--code-cm:#8b949e;--code-num:#79c0ff;
+}
+:root[data-theme="light"] {
+  --bg:#f8fafc;--bg-card:#ffffff;--bg-code:#f1f5f9;--bg-sidebar:#f1f5f9;
+  --text:#1e293b;--text-muted:#64748b;--text-heading:#0f172a;
+  --border:#e2e8f0;--hover:#f1f5f9;--nav-bg:rgba(248,250,252,0.97);
+  --accent:#0284c7;--accent2:#6d28d9;--accent3:#059669;--accent4:#ea580c;--accent5:#db2777;
+  --hero-grad:linear-gradient(135deg,#f0f9ff 0%,#e0e7ff 50%,#f0f9ff 100%);
+  --sidebar-active:rgba(2,132,199,0.1);--tag-bg:rgba(2,132,199,0.08);--tag-border:rgba(2,132,199,0.2);
+  --code-key:#b91c1c;--code-fn:#6d28d9;--code-str:#047857;--code-cm:#6b7280;--code-num:#0369a1;
+}
+:root[data-theme="auto"] {
+  --bg:#fafafa;--bg-card:#ffffff;--bg-code:#f4f4f5;--bg-sidebar:#f4f4f5;
+  --text:#18181b;--text-muted:#71717a;--text-heading:#09090b;
+  --border:#e4e4e7;--hover:#f4f4f5;--nav-bg:rgba(250,250,250,0.97);
+  --accent:#3b82f6;--accent2:#8b5cf6;--accent3:#10b981;--accent4:#f59e0b;--accent5:#ec4899;
+  --hero-grad:linear-gradient(135deg,#eff6ff 0%,#f5f3ff 50%,#eff6ff 100%);
+  --sidebar-active:rgba(59,130,246,0.1);--tag-bg:rgba(59,130,246,0.08);--tag-border:rgba(59,130,246,0.2);
+  --code-key:#dc2626;--code-fn:#7c3aed;--code-str:#065f46;--code-cm:#6b7280;--code-num:#1d4ed8;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:var(--bg);color:var(--text);line-height:1.7;scroll-behavior:smooth;transition:background .3s,color .3s;}
+a{color:var(--accent);text-decoration:none;}a:hover{opacity:.8;}
+code{font-family:'Fira Code','JetBrains Mono','Consolas',monospace;font-size:.85em;background:var(--bg-code);padding:1px 6px;border-radius:4px;border:1px solid var(--border);}
+
+.hero{text-align:center;padding:52px 20px 36px;background:var(--hero-grad);border-bottom:1px solid var(--border);}
+.hero h1{font-size:2.4em;background:linear-gradient(135deg,var(--accent),var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:10px;font-weight:800;}
+.hero p{color:var(--text-muted);font-size:1.02em;max-width:700px;margin:0 auto 18px;}
+.hero-badges{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-bottom:18px;}
+.badge{padding:4px 14px;border-radius:20px;font-size:.82em;border:1px solid var(--border);color:var(--text-muted);background:var(--bg-card);}
+.theme-btns{display:flex;gap:6px;justify-content:center;}
+.theme-btn{padding:6px 16px;border-radius:20px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.82em;cursor:pointer;transition:all .2s;}
+.theme-btn.active,.theme-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.topnav-wrapper{position:sticky;top:0;z-index:200;background:var(--nav-bg);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:8px 12px;}
+.topnav-inner{max-width:1400px;margin:0 auto;display:flex;flex-wrap:wrap;gap:5px;align-items:center;}
+.topnav-label{font-size:.78em;color:var(--text-muted);font-weight:600;margin-right:4px;white-space:nowrap;}
+.nav-btn{padding:4px 12px;border-radius:8px;border:1px solid var(--border);background:var(--bg-card);color:var(--text-muted);font-size:.79em;cursor:pointer;white-space:nowrap;transition:all .2s;}
+.nav-btn:hover,.nav-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+.layout{display:flex;max-width:1400px;margin:0 auto;}
+.sidebar{width:230px;flex-shrink:0;position:sticky;top:54px;height:calc(100vh - 54px);overflow-y:auto;border-right:1px solid var(--border);background:var(--bg-sidebar);padding:16px 0;scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sidebar::-webkit-scrollbar{width:4px;}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+.sidebar-title{font-size:.72em;font-weight:700;color:var(--text-muted);padding:0 16px 8px;text-transform:uppercase;letter-spacing:.06em;}
+.sidebar-item{display:block;padding:7px 16px;font-size:.83em;color:var(--text-muted);border-left:2px solid transparent;transition:all .18s;cursor:pointer;}
+.sidebar-item:hover{background:var(--hover);color:var(--text);}
+.sidebar-item.active{color:var(--accent);background:var(--sidebar-active);border-left-color:var(--accent);font-weight:600;}
+.sidebar-sub{padding-left:28px;font-size:.78em;}
+
+.main{flex:1;min-width:0;padding:0 0 60px;}
+.section{padding:36px 32px;border-bottom:1px solid var(--border);}
+.section:last-child{border-bottom:none;}
+.section[id]{scroll-margin-top:100px;}
+
+.sec-header{display:flex;align-items:flex-start;gap:14px;margin-bottom:18px;}
+.ch-num{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.1em;font-weight:700;flex-shrink:0;}
+.sec-titles{flex:1;}
+.sec-titles h2{font-size:1.4em;color:var(--text-heading);}
+.sec-titles .sub{font-size:.82em;color:var(--text-muted);margin-top:4px;}
+.sec-desc{color:var(--text-muted);font-size:.93em;margin-bottom:18px;line-height:1.7;}
+
+.kp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px;margin-bottom:18px;}
+.kp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:18px;transition:border-color .2s,box-shadow .2s;}
+.kp-card:hover{border-color:var(--accent);box-shadow:0 4px 16px rgba(0,0,0,.1);}
+.kp-card h4{font-size:.95em;margin-bottom:8px;}
+.kp-card p,.kp-card li{font-size:.88em;color:var(--text-muted);line-height:1.7;}
+.kp-card ul{padding-left:16px;}
+
+.tip{display:flex;gap:10px;padding:12px 16px;border-radius:10px;margin:12px 0;font-size:.88em;}
+.tip-info{background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.2);color:var(--text);}
+.tip-warn{background:rgba(251,146,60,.08);border:1px solid rgba(251,146,60,.2);color:var(--text);}
+.tip-success{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);color:var(--text);}
+.tip-danger{background:rgba(248,113,113,.08);border:1px solid rgba(248,113,113,.2);color:var(--text);}
+.tip-icon{font-size:1.1em;flex-shrink:0;margin-top:1px;}
+
+.table-wrap{overflow-x:auto;margin:14px 0;}
+.table-wrap table{width:100%;border-collapse:collapse;font-size:.86em;}
+.table-wrap th{background:var(--bg-card);color:var(--text-heading);font-weight:700;padding:9px 14px;text-align:left;border-bottom:2px solid var(--border);white-space:nowrap;}
+.table-wrap td{padding:8px 14px;border-bottom:1px solid var(--border);color:var(--text-muted);vertical-align:top;}
+.table-wrap tr:hover td{background:var(--hover);}
+.table-wrap .hl{color:var(--text);font-weight:600;}
+
+.acc-item{border:1px solid var(--border);border-radius:10px;margin-bottom:10px;overflow:hidden;}
+.acc-head{display:flex;justify-content:space-between;align-items:center;padding:13px 16px;cursor:pointer;font-size:.92em;font-weight:600;color:var(--text-heading);background:var(--bg-card);transition:background .15s;}
+.acc-head:hover{background:var(--hover);}
+.acc-head .arrow{transition:transform .25s;color:var(--text-muted);font-size:.85em;}
+.acc-body{padding:14px 16px;font-size:.88em;color:var(--text-muted);display:none;background:var(--bg);border-top:1px solid var(--border);line-height:1.75;}
+.acc-item.open .acc-body{display:block;}
+.acc-item.open .arrow{transform:rotate(180deg);}
+
+.interview-box{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-top:14px;}
+.interview-box .ib-head{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--border);background:linear-gradient(135deg,rgba(56,189,248,.06),rgba(129,140,248,.06));}
+.interview-box .ib-head h3{font-size:1.05em;color:var(--text-heading);}
+.interview-box .ib-body{padding:18px 20px;}
+.interview-layer{display:flex;align-items:flex-start;gap:12px;padding:12px 0;border-bottom:1px solid var(--border);}
+.interview-layer:last-child{border-bottom:none;}
+.il-tag{padding:4px 10px;border-radius:6px;font-size:.76em;font-weight:700;white-space:nowrap;flex-shrink:0;}
+.il-content{flex:1;}
+.il-content strong{display:block;font-size:.88em;color:var(--text-heading);margin-bottom:3px;}
+.il-content span{font-size:.83em;color:var(--text-muted);line-height:1.65;}
+
+.answer-block{background:var(--bg-code);border:1px solid var(--border);border-radius:10px;padding:16px 20px;margin-top:14px;font-size:.88em;color:var(--text);line-height:1.85;border-left:3px solid var(--accent);}
+.answer-block .ans-label{font-size:.75em;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px;}
+
+.svg-wrap{width:100%;overflow-x:auto;margin:14px 0;}
+svg{max-width:100%;height:auto;}
+
+/* Four module cards */
+.module-pipeline{display:flex;flex-wrap:wrap;gap:0;margin:14px 0;align-items:stretch;}
+.module-card{flex:1;min-width:180px;border-radius:0;padding:18px 14px;position:relative;}
+.module-card:first-child{border-radius:12px 0 0 12px;}
+.module-card:last-child{border-radius:0 12px 12px 0;}
+.module-card .mod-arrow{position:absolute;right:-12px;top:50%;transform:translateY(-50%);z-index:2;font-size:1.3em;color:var(--text-muted);}
+.module-card:last-child .mod-arrow{display:none;}
+.mod-icon{font-size:1.6em;margin-bottom:8px;}
+.mod-title{font-size:1em;font-weight:700;color:var(--text-heading);margin-bottom:6px;}
+.mod-role{font-size:.75em;font-weight:600;padding:2px 8px;border-radius:5px;display:inline-block;margin-bottom:8px;}
+.mod-items{list-style:none;padding:0;}
+.mod-items li{font-size:.82em;color:var(--text-muted);padding:2px 0;display:flex;gap:5px;align-items:flex-start;}
+.mod-items li::before{content:'·';flex-shrink:0;}
+
+.m1{background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.2);}
+.m1 .mod-title,.m1 .mod-role{background:rgba(56,189,248,.15);color:var(--accent);}
+.m2{background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);}
+.m2 .mod-title,.m2 .mod-role{background:rgba(52,211,153,.15);color:var(--accent3);}
+.m3{background:rgba(251,146,60,.08);border:1px solid rgba(251,146,60,.2);}
+.m3 .mod-title,.m3 .mod-role{background:rgba(251,146,60,.15);color:var(--accent4);}
+.m4{background:rgba(129,140,248,.08);border:1px solid rgba(129,140,248,.2);}
+.m4 .mod-title,.m4 .mod-role{background:rgba(129,140,248,.15);color:var(--accent2);}
+
+/* Interaction cards */
+.interact-grid{display:flex;flex-direction:column;gap:12px;margin:14px 0;}
+.interact-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.interact-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border);}
+.interact-num{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8em;font-weight:700;flex-shrink:0;}
+.interact-title{font-size:.92em;font-weight:700;color:var(--text-heading);}
+.interact-tag{margin-left:auto;font-size:.74em;padding:2px 8px;border-radius:5px;}
+.interact-body{padding:12px 16px;font-size:.86em;color:var(--text-muted);line-height:1.7;}
+.interact-body strong{color:var(--text);}
+
+/* Step cards for interview */
+.step-grid{display:flex;flex-direction:column;gap:10px;margin:14px 0;}
+.step-card{display:flex;gap:14px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:16px;}
+.step-circle{width:44px;height:44px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;}
+.step-circle .snum{font-size:1em;font-weight:800;}
+.step-circle .stime{font-size:.6em;color:var(--text-muted);}
+.step-right{flex:1;}
+.step-right h4{font-size:.95em;color:var(--text-heading);margin-bottom:5px;}
+.step-right p{font-size:.84em;color:var(--text-muted);line-height:1.65;}
+.step-right .step-chain{margin-top:8px;padding:8px 10px;background:var(--bg-code);border-radius:8px;font-size:.82em;color:var(--accent);font-family:'Fira Code',monospace;}
+
+/* Cache layer */
+.cache-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin:14px 0;}
+.cache-card{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:14px;}
+.cache-card h5{font-size:.88em;font-weight:700;color:var(--text-heading);margin-bottom:6px;}
+.cache-card p{font-size:.82em;color:var(--text-muted);}
+
+/* Cheatsheet */
+.cheat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;margin:14px 0;}
+.cheat-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+.cheat-head{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;font-size:.85em;font-weight:700;color:var(--text-heading);}
+.cheat-body{padding:12px 14px;}
+.cheat-row{display:flex;justify-content:space-between;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--border);font-size:.83em;gap:8px;}
+.cheat-row:last-child{border-bottom:none;}
+.cheat-param{color:var(--text-muted);flex-shrink:0;}
+.cheat-val{color:var(--accent);font-family:'Fira Code',monospace;font-weight:600;text-align:right;}
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>RAG 系统设计全览</h1>
+  <p>四大模块 · 六大联动 · 面试四步法——从 0 搭建 RAG 系统的完整全局观</p>
+  <div class="hero-badges">
+    <span class="badge">🔗 <a href="https://mp.weixin.qq.com/s/vT1HltCf9K5fn_i_lD2elA" target="_blank">公众号原文</a></span>
+    <span class="badge">🗺 系统总纲</span>
+    <span class="badge">🔗 六大联动</span>
+    <span class="badge">🎤 面试四步法</span>
+    <span class="badge">💾 三层缓存 50ms</span>
+  </div>
+  <div class="theme-btns">
+    <button class="theme-btn active" onclick="setTheme('dark')">🌙 暗色</button>
+    <button class="theme-btn" onclick="setTheme('light')">☀️ 亮色</button>
+    <button class="theme-btn" onclick="setTheme('auto')">🖥 自动</button>
+  </div>
+</div>
+
+<div class="topnav-wrapper">
+  <div class="topnav-inner">
+    <span class="topnav-label">📍 跳转：</span>
+    <button class="nav-btn" onclick="scrollTo('s-overview')">知识图谱</button>
+    <button class="nav-btn" onclick="scrollTo('s-modules')">四大模块</button>
+    <button class="nav-btn" onclick="scrollTo('s-interactions')">六大联动</button>
+    <button class="nav-btn" onclick="scrollTo('s-cache')">三层缓存</button>
+    <button class="nav-btn" onclick="scrollTo('s-monitor')">全链路监控</button>
+    <button class="nav-btn" onclick="scrollTo('s-interview')">面试四步法</button>
+    <button class="nav-btn" onclick="scrollTo('s-cheatsheet')">速查表</button>
+  </div>
+</div>
+
+<div class="layout">
+<nav class="sidebar" id="sidebar">
+  <div class="sidebar-title">目录</div>
+  <a class="sidebar-item" onclick="scrollTo('s-overview')">🗺 知识图谱</a>
+  <a class="sidebar-item" onclick="scrollTo('s-modules')">📦 四大模块全景</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-modules')">模块一：离线解析</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-modules')">模块二：Query 理解</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-modules')">模块三：在线召回</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-modules')">模块四：上下文生成</a>
+  <a class="sidebar-item" onclick="scrollTo('s-interactions')">🔗 六大联动关系</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-interactions')">联动1：离线×召回</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-interactions')">联动2：Query×召回</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-interactions')">联动3：召回×生成</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-interactions')">联动4：生成反哺召回</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-interactions')">联动5：全链路监控</a>
+  <a class="sidebar-item sidebar-sub" onclick="scrollTo('s-cache')">联动6：三层缓存</a>
+  <a class="sidebar-item" onclick="scrollTo('s-cache')">💾 三层缓存加速</a>
+  <a class="sidebar-item" onclick="scrollTo('s-monitor')">📊 全链路监控</a>
+  <a class="sidebar-item" onclick="scrollTo('s-interview')">🎯 面试四步法</a>
+  <a class="sidebar-item" onclick="scrollTo('s-cheatsheet')">📋 速查表</a>
+</nav>
+
+<main class="main">
+
+<!-- ===== 知识图谱 ===== -->
+<section class="section" id="s-overview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(56,189,248,.15);color:var(--accent)">🗺</div>
+    <div class="sec-titles">
+      <h2>知识图谱</h2>
+      <div class="sub">RAG 系统全局设计核心知识体系</div>
+    </div>
+  </div>
+
+  <div class="svg-wrap">
+    <svg viewBox="0 0 880 500" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,sans-serif;">
+      <defs>
+        <marker id="arr" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#334155"/>
+        </marker>
+      </defs>
+      <!-- center -->
+      <rect x="320" y="210" width="240" height="56" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-width="2"/>
+      <text x="440" y="233" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="700">RAG 系统设计全局观</text>
+      <text x="440" y="252" text-anchor="middle" fill="#94a3b8" font-size="10">四大模块 · 六大联动 · 面试四步法</text>
+
+      <!-- 四大模块 -->
+      <rect x="20" y="30" width="170" height="50" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="105" y="52" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">模块一：离线解析</text>
+      <text x="105" y="69" text-anchor="middle" fill="#94a3b8" font-size="10">解析·切分·Embedding·入库</text>
+      <line x1="190" y1="55" x2="320" y2="220" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <rect x="20" y="140" width="170" height="50" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+      <text x="105" y="162" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">模块二：Query 理解</text>
+      <text x="105" y="179" text-anchor="middle" fill="#94a3b8" font-size="10">意图·实体·改写·路由</text>
+      <line x1="190" y1="165" x2="320" y2="230" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <rect x="20" y="260" width="170" height="50" rx="10" fill="#1e293b" stroke="#fb923c" stroke-width="1.5"/>
+      <text x="105" y="282" text-anchor="middle" fill="#fb923c" font-size="12" font-weight="700">模块三：在线召回</text>
+      <text x="105" y="299" text-anchor="middle" fill="#94a3b8" font-size="10">向量·BM25·混合·Rerank</text>
+      <line x1="190" y1="285" x2="320" y2="245" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <rect x="20" y="380" width="170" height="50" rx="10" fill="#1e293b" stroke="#818cf8" stroke-width="1.5"/>
+      <text x="105" y="402" text-anchor="middle" fill="#818cf8" font-size="12" font-weight="700">模块四：上下文生成</text>
+      <text x="105" y="419" text-anchor="middle" fill="#94a3b8" font-size="10">Prompt·幻觉·多轮·引用</text>
+      <line x1="190" y1="405" x2="320" y2="255" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- 六大联动 -->
+      <rect x="690" y="30" width="175" height="50" rx="10" fill="#1e293b" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="777" y="52" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">联动1：Chunk×窗口</text>
+      <text x="777" y="69" text-anchor="middle" fill="#94a3b8" font-size="10">300-500 token + 50 overlap</text>
+      <line x1="690" y1="55" x2="560" y2="218" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <rect x="690" y="140" width="175" height="50" rx="10" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5"/>
+      <text x="777" y="162" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">联动2：Query→检索策略</text>
+      <text x="777" y="179" text-anchor="middle" fill="#94a3b8" font-size="10">意图/实体/改写指导检索</text>
+      <line x1="690" y1="165" x2="560" y2="228" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <rect x="690" y="250" width="175" height="50" rx="10" fill="#1e293b" stroke="#34d399" stroke-width="1.5"/>
+      <text x="777" y="272" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">联动3：Top N×生成质量</text>
+      <text x="777" y="289" text-anchor="middle" fill="#94a3b8" font-size="10">Lost in Middle · 相关度排序</text>
+      <line x1="690" y1="275" x2="560" y2="240" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <rect x="690" y="360" width="175" height="50" rx="10" fill="#1e293b" stroke="#f472b6" stroke-width="1.5"/>
+      <text x="777" y="382" text-anchor="middle" fill="#f472b6" font-size="12" font-weight="700">联动4：反馈式检索</text>
+      <text x="777" y="399" text-anchor="middle" fill="#94a3b8" font-size="10">LLM 回答"不知道"→自动重试</text>
+      <line x1="690" y1="385" x2="560" y2="252" stroke="#334155" stroke-width="1.2" marker-end="url(#arr)"/>
+
+      <!-- bottom labels -->
+      <rect x="220" y="445" width="150" height="28" rx="7" fill="rgba(251,191,36,.08)" stroke="rgba(251,191,36,.2)" stroke-width="1"/>
+      <text x="295" y="463" text-anchor="middle" fill="#fbbf24" font-size="11">💾 三层缓存加速</text>
+
+      <rect x="400" y="445" width="150" height="28" rx="7" fill="rgba(56,189,248,.08)" stroke="rgba(56,189,248,.2)" stroke-width="1"/>
+      <text x="475" y="463" text-anchor="middle" fill="#38bdf8" font-size="11">📊 全链路监控埋点</text>
+
+      <rect x="580" y="445" width="150" height="28" rx="7" fill="rgba(52,211,153,.08)" stroke="rgba(52,211,153,.2)" stroke-width="1"/>
+      <text x="655" y="463" text-anchor="middle" fill="#34d399" font-size="11">🎤 面试四步法</text>
+    </svg>
+  </div>
+
+  <div class="tip tip-info">
+    <span class="tip-icon">💡</span>
+    <span><strong>核心认知：</strong>单个模块讲得再好，如果不知道它们之间怎么配合、怎么影响、怎么取舍，在面试官眼里就是"背了一堆知识点但没做过系统"。真正的系统设计能力 = 全局观 + 模块联动 + 取舍思路。</span>
+  </div>
+</section>
+
+<!-- ===== 四大模块 ===== -->
+<section class="section" id="s-modules">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(52,211,153,.15);color:var(--accent3)">📦</div>
+    <div class="sec-titles">
+      <h2>四大模块全景图</h2>
+      <div class="sub">离线解析（地基）→ Query 理解（调度员）→ 在线召回（搜索引擎）→ 上下文生成（最终输出）</div>
+    </div>
+  </div>
+  <p class="sec-desc">四个模块按数据流顺序排列。离线解析只需执行一次（或定期更新），后三个模块在每次用户查询时按顺序执行。</p>
+
+  <!-- 四大模块全景 SVG -->
+  <div class="svg-wrap">
+    <svg viewBox="0 0 860 200" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,sans-serif;">
+      <defs>
+        <marker id="arr3" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#475569"/>
+        </marker>
+      </defs>
+      <!-- M1 离线解析 蓝色 -->
+      <rect x="10" y="20" width="190" height="160" rx="12" fill="rgba(56,189,248,0.07)" stroke="rgba(56,189,248,0.35)" stroke-width="1.5"/>
+      <text x="105" y="48" text-anchor="middle" fill="#38bdf8" font-size="14" font-weight="700">离线解析</text>
+      <text x="105" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">· 文档解析</text>
+      <text x="105" y="82" text-anchor="middle" fill="#94a3b8" font-size="10">· Chunk 切分</text>
+      <text x="105" y="100" text-anchor="middle" fill="#94a3b8" font-size="10">· Embedding 向量化</text>
+      <text x="105" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">· 向量入库</text>
+      <rect x="28" y="145" width="154" height="22" rx="6" fill="rgba(56,189,248,0.12)"/>
+      <text x="105" y="160" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="700">🏗 地基（离线执行）</text>
+      <!-- arrow -->
+      <line x1="200" y1="100" x2="225" y2="100" stroke="#475569" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+      <!-- M2 Query理解 绿色 -->
+      <rect x="225" y="20" width="190" height="160" rx="12" fill="rgba(52,211,153,0.07)" stroke="rgba(52,211,153,0.35)" stroke-width="1.5"/>
+      <text x="320" y="48" text-anchor="middle" fill="#34d399" font-size="14" font-weight="700">Query 理解</text>
+      <text x="320" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">· 意图识别</text>
+      <text x="320" y="82" text-anchor="middle" fill="#94a3b8" font-size="10">· 实体提取</text>
+      <text x="320" y="100" text-anchor="middle" fill="#94a3b8" font-size="10">· Query 改写 / 扩写</text>
+      <text x="320" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">· 检索路由决策</text>
+      <rect x="243" y="145" width="154" height="22" rx="6" fill="rgba(52,211,153,0.12)"/>
+      <text x="320" y="160" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">🎛 调度员（在线第一步）</text>
+      <line x1="415" y1="100" x2="440" y2="100" stroke="#475569" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+      <!-- M3 在线召回 橙色 -->
+      <rect x="440" y="20" width="190" height="160" rx="12" fill="rgba(251,146,60,0.07)" stroke="rgba(251,146,60,0.35)" stroke-width="1.5"/>
+      <text x="535" y="48" text-anchor="middle" fill="#fb923c" font-size="14" font-weight="700">在线召回</text>
+      <text x="535" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">· 向量检索</text>
+      <text x="535" y="82" text-anchor="middle" fill="#94a3b8" font-size="10">· BM25 关键词检索</text>
+      <text x="535" y="100" text-anchor="middle" fill="#94a3b8" font-size="10">· 混合检索融合（RRF）</text>
+      <text x="535" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">· Rerank 精排</text>
+      <rect x="458" y="145" width="154" height="22" rx="6" fill="rgba(251,146,60,0.12)"/>
+      <text x="535" y="160" text-anchor="middle" fill="#fb923c" font-size="10" font-weight="700">🔍 搜索引擎（在线核心）</text>
+      <line x1="630" y1="100" x2="655" y2="100" stroke="#475569" stroke-width="1.5" marker-end="url(#arr3)"/>
+
+      <!-- M4 上下文生成 紫色 -->
+      <rect x="655" y="20" width="195" height="160" rx="12" fill="rgba(129,140,248,0.07)" stroke="rgba(129,140,248,0.35)" stroke-width="1.5"/>
+      <text x="752" y="48" text-anchor="middle" fill="#818cf8" font-size="14" font-weight="700">上下文生成</text>
+      <text x="752" y="64" text-anchor="middle" fill="#94a3b8" font-size="10">· Prompt 构建</text>
+      <text x="752" y="82" text-anchor="middle" fill="#94a3b8" font-size="10">· 幻觉压制</text>
+      <text x="752" y="100" text-anchor="middle" fill="#94a3b8" font-size="10">· 多轮对话衔接</text>
+      <text x="752" y="118" text-anchor="middle" fill="#94a3b8" font-size="10">· 引用标注</text>
+      <rect x="673" y="145" width="159" height="22" rx="6" fill="rgba(129,140,248,0.12)"/>
+      <text x="752" y="160" text-anchor="middle" fill="#818cf8" font-size="10" font-weight="700">💬 最终输出（面向用户）</text>
+
+      <!-- 生成反馈反哺检索 curved arrow -->
+      <path d="M 752 180 Q 752 195 535 195 Q 440 195 440 180" fill="none" stroke="#475569" stroke-width="1.2" stroke-dasharray="5,3" marker-end="url(#arr3)"/>
+      <text x="595" y="192" text-anchor="middle" fill="#94a3b8" font-size="9">生成反馈反哺检索</text>
+    </svg>
+  </div>
+
+  <div class="kp-grid" style="margin-top:16px;">
+    <div class="kp-card" style="border-color:rgba(56,189,248,.25);">
+      <h4 style="color:var(--accent)">📂 模块一：离线解析</h4>
+      <p><strong>核心任务：</strong>把原始文档变成可检索的结构化内容。</p>
+      <ul style="margin-top:8px;">
+        <li>MinerU 做版面分析 + OCR 提取结构化文本</li>
+        <li>智能 Chunk 切分（300-500 token + 50 overlap）</li>
+        <li>每个 Chunk 携带章节路径/内容类型/来源页码元数据</li>
+        <li>BGE-M3 生成 Embedding，存入 Milvus + BM25 倒排索引</li>
+      </ul>
+    </div>
+    <div class="kp-card" style="border-color:rgba(52,211,153,.25);">
+      <h4 style="color:var(--accent3)">🎛 模块二：Query 理解</h4>
+      <p><strong>核心任务：</strong>先"读懂"用户意图，再决定怎么处理。</p>
+      <ul style="margin-top:8px;">
+        <li>意图识别：知识库/计算/NL2SQL/直接拒答</li>
+        <li>实体提取：时间范围/文档来源/内容类别</li>
+        <li>Query 改写 + 扩写：优化检索词表达</li>
+        <li>多索引路由：直接选对应专题索引，提高精度</li>
+      </ul>
+    </div>
+    <div class="kp-card" style="border-color:rgba(251,146,60,.25);">
+      <h4 style="color:var(--accent4)">🔍 模块三：在线召回</h4>
+      <p><strong>核心任务：</strong>从知识库找到最相关的文档片段。</p>
+      <ul style="margin-top:8px;">
+        <li>向量检索 + BM25 并行发起</li>
+        <li>RRF 融合两路结果（混合检索）</li>
+        <li>Cross-Encoder 精排，取 Top 5</li>
+        <li>反馈式检索：生成模块"不知道"→自动重试</li>
+      </ul>
+    </div>
+    <div class="kp-card" style="border-color:rgba(129,140,248,.25);">
+      <h4 style="color:var(--accent2)">💬 模块四：上下文生成</h4>
+      <p><strong>核心任务：</strong>把检索片段和 query 喂给 LLM，生成回答。</p>
+      <ul style="margin-top:8px;">
+        <li>Prompt 构建：片段按相关度排序放置</li>
+        <li>幻觉压制：强约束 + 引用来源标注</li>
+        <li>多轮对话：上下文压缩 + 历史注入</li>
+        <li>Lost in Middle 问题：最重要内容放开头</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 六大联动 ===== -->
+<section class="section" id="s-interactions">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,191,36,.15);color:#fbbf24">🔗</div>
+    <div class="sec-titles">
+      <h2>六大关键联动关系</h2>
+      <div class="sub">理解联动才是真正的系统设计能力——头痛医头脚痛医脚是最大的误区</div>
+    </div>
+  </div>
+  <p class="sec-desc">大多数人把四个模块当成独立的流水线，优化时头痛医头脚痛医脚。但模块之间有深度的相互影响——理解这些联动关系才是面试官真正想考察的。</p>
+
+  <!-- 六大联动 SVG (from image 2) -->
+  <div class="svg-wrap">
+    <svg viewBox="0 0 760 360" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,sans-serif;">
+      <defs>
+        <marker id="arr4" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#475569"/>
+        </marker>
+        <marker id="arr4b" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#818cf8"/>
+        </marker>
+      </defs>
+
+      <!-- 全链路监控顶部栏 -->
+      <rect x="10" y="10" width="740" height="28" rx="8" fill="rgba(56,189,248,0.06)" stroke="rgba(56,189,248,0.2)" stroke-width="1"/>
+      <text x="380" y="28" text-anchor="middle" fill="#38bdf8" font-size="11" font-weight="600">全链路监控：每个模块埋点记录</text>
+
+      <!-- 离线解析 蓝色 -->
+      <rect x="40" y="105" width="185" height="65" rx="12" fill="rgba(56,189,248,0.1)" stroke="rgba(56,189,248,0.4)" stroke-width="1.5"/>
+      <text x="132" y="132" text-anchor="middle" fill="#38bdf8" font-size="14" font-weight="700">🗂 离线解析</text>
+      <text x="132" y="152" text-anchor="middle" fill="#94a3b8" font-size="10">Chunk大小配合LLM窗口</text>
+      <text x="132" y="166" text-anchor="middle" fill="#94a3b8" font-size="10">· 元数据供过滤使用</text>
+
+      <!-- Query理解 绿色 -->
+      <rect x="535" y="105" width="185" height="65" rx="12" fill="rgba(52,211,153,0.1)" stroke="rgba(52,211,153,0.4)" stroke-width="1.5"/>
+      <text x="627" y="132" text-anchor="middle" fill="#34d399" font-size="14" font-weight="700">🔍 Query 理解</text>
+      <text x="627" y="152" text-anchor="middle" fill="#94a3b8" font-size="10">· 意图决定链路</text>
+      <text x="627" y="166" text-anchor="middle" fill="#94a3b8" font-size="10">· 实体决定过滤 · 改写决定检索词</text>
+
+      <!-- 在线召回 橙色 中央 -->
+      <rect x="265" y="185" width="230" height="65" rx="12" fill="rgba(251,146,60,0.12)" stroke="rgba(251,146,60,0.5)" stroke-width="2"/>
+      <text x="380" y="212" text-anchor="middle" fill="#fb923c" font-size="15" font-weight="700">🔎 在线召回</text>
+      <text x="380" y="230" text-anchor="middle" fill="#94a3b8" font-size="10">Top N · 排序方式</text>
+      <text x="380" y="246" text-anchor="middle" fill="#94a3b8" font-size="10">Lost in Middle</text>
+
+      <!-- 上下文生成 紫色 -->
+      <rect x="535" y="185" width="185" height="65" rx="12" fill="rgba(129,140,248,0.1)" stroke="rgba(129,140,248,0.4)" stroke-width="1.5"/>
+      <text x="627" y="212" text-anchor="middle" fill="#818cf8" font-size="14" font-weight="700">💬 上下文生成</text>
+      <text x="627" y="232" text-anchor="middle" fill="#94a3b8" font-size="10">Prompt · 幻觉 · 引用</text>
+      <text x="627" y="248" text-anchor="middle" fill="#94a3b8" font-size="10">多轮对话衔接</text>
+
+      <!-- 离线解析 → 在线召回 箭头（联动1） -->
+      <line x1="155" y1="170" x2="300" y2="195" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arr4)"/>
+
+      <!-- Query理解 → 在线召回 箭头（联动2） -->
+      <line x1="535" y1="148" x2="495" y2="192" stroke="#34d399" stroke-width="1.5" marker-end="url(#arr4)"/>
+
+      <!-- 在线召回 → 上下文生成 箭头（联动3） -->
+      <line x1="495" y1="218" x2="535" y2="218" stroke="#fb923c" stroke-width="1.5" marker-end="url(#arr4)"/>
+      <text x="515" y="210" text-anchor="middle" fill="#94a3b8" font-size="9">Top N</text>
+
+      <!-- 上下文生成 → 在线召回 反馈箭头（联动4） -->
+      <path d="M 627 250 Q 627 285 490 285 Q 380 285 380 250" fill="none" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arr4b)"/>
+      <text x="500" y="298" text-anchor="middle" fill="#818cf8" font-size="10">回答不满意→自动重试检索</text>
+
+      <!-- 三层缓存底部栏 -->
+      <rect x="10" y="322" width="740" height="28" rx="8" fill="rgba(251,191,36,0.06)" stroke="rgba(251,191,36,0.2)" stroke-width="1"/>
+      <text x="380" y="340" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="600">三层缓存：Embedding / 检索结果 / 答案 跨模块复用</text>
+    </svg>
+  </div>
+
+  <div class="interact-grid">
+    <!-- 联动1 -->
+    <div class="interact-card">
+      <div class="interact-head" style="background:rgba(56,189,248,.04);">
+        <div class="interact-num" style="background:rgba(56,189,248,.15);color:var(--accent)">1</div>
+        <span class="interact-title">离线解析 × 在线召回——Chunk 大小要配合 LLM 窗口</span>
+        <span class="interact-tag" style="background:rgba(56,189,248,.1);color:var(--accent);">最容易忽视</span>
+      </div>
+      <div class="interact-body">
+        <strong>Chunk 大小不能孤立设定</strong>，必须同时考虑检索召回率和 LLM 生成效果：Chunk 太大→LLM 上下文窗口放不下几个片段，信息覆盖率低；Chunk 太小→语义残缺，检索时匹配不准，且需要更多片段拼凑。<br><br>
+        实战最优值：<strong>300-500 token + 50 token overlap</strong>（对比实验得出）。Chunk 太短时 MRR 下降（语义不完整），Chunk 太长时 LLM 回答质量下降（噪音过多）。<br><br>
+        另：离线阶段存的元数据越丰富（文档来源/章节标题/发布时间），在线召回时能做的过滤越精准。例如用户问"最新的车险理赔流程"，没有时间标签就只能靠语义猜"最新"，大概率召回旧版本。
+      </div>
+    </div>
+
+    <!-- 联动2 -->
+    <div class="interact-card">
+      <div class="interact-head" style="background:rgba(52,211,153,.04);">
+        <div class="interact-num" style="background:rgba(52,211,153,.15);color:var(--accent3)">2</div>
+        <span class="interact-title">Query 理解 × 在线召回——解析结果直接指导检索策略</span>
+        <span class="interact-tag" style="background:rgba(52,211,153,.1);color:var(--accent3);">白解析 vs 跑偏</span>
+      </div>
+      <div class="interact-body">
+        Query 理解模块的输出不是给人看的，是给检索模块用的：<br>
+        • <strong>意图识别结果</strong> → 决定走哪条检索链路（知识库/计算/NL2SQL/拒答）<br>
+        • <strong>实体提取结果</strong> → 决定检索时加什么过滤条件（时间/来源/类别）<br>
+        • <strong>Query 改写结果</strong> → 决定实际送入向量库的是什么文本<br><br>
+        两种典型失配：① 解析准确但检索没用上（提取出了时间实体"昨天"，但检索模块没有时间过滤逻辑）= 白解析；② 意图识别出错导致检索跑偏，比不做解析还糟。<br><br>
+        <strong>进阶：多索引路由</strong>——知识库按主题分多个索引，Query 理解直接根据意图选对应索引检索，既提高精度又减少计算量。
+      </div>
+    </div>
+
+    <!-- 联动3 -->
+    <div class="interact-card">
+      <div class="interact-head" style="background:rgba(251,146,60,.04);">
+        <div class="interact-num" style="background:rgba(251,146,60,.15);color:var(--accent4)">3</div>
+        <span class="interact-title">在线召回 × 上下文生成——给 LLM 多少上下文是门学问</span>
+        <span class="interact-tag" style="background:rgba(251,146,60,.1);color:var(--accent4);">Lost in Middle</span>
+      </div>
+      <div class="interact-body">
+        检索返回 Top 10 片段，<strong>不是全部喂给 LLM</strong>。过少→信息不足；过多→噪音干扰，LLM 被不相关内容带偏。<br><br>
+        <strong>Lost in the Middle 问题</strong>：研究表明 LLM 更容易关注上下文开头和结尾，中间部分容易被忽略。解决方案：Rerank 精排后只取 Top 5，<strong>按相关度排序</strong>（最重要内容放开头），而非按文档原文顺序。<br><br>
+        如果片段来自不同文档，在 Prompt 中用编号区分清楚，LLM 引用时能标注来源。
+      </div>
+    </div>
+
+    <!-- 联动4 -->
+    <div class="interact-card">
+      <div class="interact-head" style="background:rgba(244,114,182,.04);">
+        <div class="interact-num" style="background:rgba(244,114,182,.15);color:var(--accent5)">4</div>
+        <span class="interact-title">上下文生成 × 在线召回——反馈式检索（进阶加分项）</span>
+        <span class="interact-tag" style="background:rgba(244,114,182,.1);color:var(--accent5);">面试加分</span>
+      </div>
+      <div class="interact-body">
+        如果 LLM 回答"<strong>无法从资料中找到答案</strong>"，说明检索可能没到位。系统自动判断这种情况，放宽检索条件（降低相似度阈值或换检索策略）重新检索，拿到新结果后让 LLM 再试一次。<br><br>
+        这个闭环称为<strong>反馈式检索</strong>——让 RAG 从"单次检索"变成"自适应检索"，对长尾问题覆盖率有明显提升。<br><br>
+        <strong>两个注意点：</strong>① 设置重试上限（最多 1-2 次），避免无限循环；② 重试时要<strong>换策略</strong>（换检索方式/降阈值），而非重复同样操作。
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 三层缓存 ===== -->
+<section class="section" id="s-cache">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,191,36,.15);color:#fbbf24">💾</div>
+    <div class="sec-titles">
+      <h2>联动六：三层缓存跨模块复用</h2>
+      <div class="sub">热门查询端到端响应时间从秒级降到 50ms 以内</div>
+    </div>
+  </div>
+
+  <div class="cache-grid">
+    <div class="cache-card" style="border-color:rgba(56,189,248,.25);">
+      <h5 style="color:var(--accent)">第一层：Embedding 缓存</h5>
+      <p>相同 query 的向量不需要重复计算，存在 Redis 里复用。每次向量化 Embedding 约 10-50ms，高频 query 直接跳过。</p>
+    </div>
+    <div class="cache-card" style="border-color:rgba(52,211,153,.25);">
+      <h5 style="color:var(--accent3)">第二层：检索结果缓存</h5>
+      <p>高频问题的检索结果直接缓存，跳过向量库查询。向量库查询约 100-500ms，热门 query 可节省大头延迟。</p>
+    </div>
+    <div class="cache-card" style="border-color:rgba(251,146,60,.25);">
+      <h5 style="color:var(--accent4)">第三层：答案缓存</h5>
+      <p>FAQ 类问题直接缓存完整回答，实现毫秒级响应。跳过检索 + 生成全流程，适合问法固定的高频问题。</p>
+    </div>
+  </div>
+
+  <div class="tip tip-warn">
+    <span class="tip-icon">⚠️</span>
+    <span><strong>TTL 设置：</strong>必须给缓存设置过期时间（TTL）。知识库更新后旧缓存要及时清除，否则会返回过期答案。三层缓存的 TTL 策略：答案缓存最短（内容最易过期），Embedding 缓存最长（向量基本不变）。</span>
+  </div>
+
+  <div class="table-wrap" style="margin-top:14px;">
+    <table>
+      <thead>
+        <tr><th>缓存层</th><th>缓存内容</th><th>存储</th><th>节省时间</th><th>适用场景</th></tr>
+      </thead>
+      <tbody>
+        <tr><td class="hl">Embedding 缓存</td><td>query 向量</td><td>Redis</td><td>10-50ms</td><td>所有 query</td></tr>
+        <tr><td class="hl">检索结果缓存</td><td>Top N 片段 + 分数</td><td>Redis</td><td>100-500ms</td><td>高频相似 query</td></tr>
+        <tr><td class="hl">答案缓存</td><td>完整 LLM 回答</td><td>Redis/DB</td><td>1000-3000ms</td><td>FAQ 类固定问法</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ===== 全链路监控 ===== -->
+<section class="section" id="s-monitor">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(129,140,248,.15);color:var(--accent2)">📊</div>
+    <div class="sec-titles">
+      <h2>联动五：全链路监控埋点</h2>
+      <div class="sub">"回答不准"到底是哪个模块的问题？——数据驱动定位，而非靠感觉</div>
+    </div>
+  </div>
+
+  <div class="tip tip-danger">
+    <span class="tip-icon">🔍</span>
+    <span>RAG 系统出了问题，最难的不是修复，而是<strong>定位</strong>——到底是检索没找到（召回问题），找到了但 LLM 没用好（生成问题），还是 Query 理解错了意图（路由问题），还是文档解析就出了错（数据问题）？</span>
+  </div>
+
+  <div class="kp-grid">
+    <div class="kp-card">
+      <h4 style="color:var(--accent3)">📍 Query 理解模块埋点</h4>
+      <ul>
+        <li>识别出的意图类型</li>
+        <li>提取的实体及值</li>
+        <li>改写后的 query 文本</li>
+        <li>路由决策（走哪条链路）</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4 style="color:var(--accent4)">📍 召回模块埋点</h4>
+      <ul>
+        <li>返回的 Top N 片段 ID</li>
+        <li>每个片段的相关度分数</li>
+        <li>向量检索 vs BM25 各自的结果</li>
+        <li>Rerank 后的排序变化</li>
+      </ul>
+    </div>
+    <div class="kp-card">
+      <h4 style="color:var(--accent2)">📍 生成模块埋点</h4>
+      <ul>
+        <li>LLM 的最终回答</li>
+        <li>用了哪些片段（引用 ID）</li>
+        <li>是否触发了反馈式重试</li>
+        <li>回答置信度/确定性</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="acc-item open">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>📋 数据驱动迭代：每周 Badcase 分析流程</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      每周抽查 50 个 badcase，按以下分类统计：<br><br>
+      <strong>解析问题</strong>：文档 OCR 出错、Chunk 切分语义截断、元数据缺失 → 集中优化离线解析流程<br>
+      <strong>检索问题</strong>：召回率低、相关文档排名靠后、过滤条件设置错误 → 调整检索策略/Chunk 大小/权重<br>
+      <strong>生成问题</strong>：LLM 幻觉、忽略重要片段、引用错误来源 → 优化 Prompt/换模型/调整上下文组织<br><br>
+      连续三周发现某一类问题占比最高，集中优化对应模块。这种数据驱动的迭代方式，比凭感觉调参靠谱得多。
+    </div>
+  </div>
+</section>
+
+<!-- ===== 面试四步法 ===== -->
+<section class="section" id="s-interview">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,146,60,.15);color:var(--accent4)">🎯</div>
+    <div class="sec-titles">
+      <h2>面试四步法：从 0 设计 RAG 系统</h2>
+      <div class="sub">先全景后细节 · 先离线后在线 · 4 分钟结构化回答</div>
+    </div>
+  </div>
+
+  <!-- 面试四步法 SVG -->
+  <div class="svg-wrap">
+    <svg viewBox="0 0 820 280" xmlns="http://www.w3.org/2000/svg" style="font-family:-apple-system,sans-serif;">
+      <defs>
+        <marker id="arr5" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+          <polygon points="0 0,8 3,0 6" fill="#475569"/>
+        </marker>
+      </defs>
+      <!-- Step 1 -->
+      <rect x="10" y="30" width="175" height="90" rx="10" fill="rgba(56,189,248,0.08)" stroke="rgba(56,189,248,0.3)" stroke-width="1.5"/>
+      <text x="97" y="55" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">Step 1</text>
+      <text x="97" y="73" text-anchor="middle" fill="#94a3b8" font-size="10">画全景图（30s）</text>
+      <text x="97" y="91" text-anchor="middle" fill="#94a3b8" font-size="9.5">四大模块：</text>
+      <text x="97" y="107" text-anchor="middle" fill="#94a3b8" font-size="9.5">离线解析→Query理解</text>
+      <text x="97" y="121" text-anchor="middle" fill="#94a3b8" font-size="9.5">→在线召回→上下文生成</text>
+      <line x1="185" y1="75" x2="210" y2="75" stroke="#475569" stroke-width="1.5" marker-end="url(#arr5)"/>
+
+      <!-- Step 2 -->
+      <rect x="210" y="30" width="175" height="90" rx="10" fill="rgba(52,211,153,0.08)" stroke="rgba(52,211,153,0.3)" stroke-width="1.5"/>
+      <text x="297" y="55" text-anchor="middle" fill="#34d399" font-size="12" font-weight="700">Step 2</text>
+      <text x="297" y="73" text-anchor="middle" fill="#94a3b8" font-size="10">讲离线流程（1min）</text>
+      <text x="297" y="91" text-anchor="middle" fill="#94a3b8" font-size="9.5">MinerU解析</text>
+      <text x="297" y="107" text-anchor="middle" fill="#94a3b8" font-size="9.5">→智能Chunk切分</text>
+      <text x="297" y="121" text-anchor="middle" fill="#94a3b8" font-size="9.5">→BGE-M3→Milvus+BM25</text>
+      <line x1="385" y1="75" x2="410" y2="75" stroke="#475569" stroke-width="1.5" marker-end="url(#arr5)"/>
+
+      <!-- Step 3 -->
+      <rect x="410" y="30" width="195" height="90" rx="10" fill="rgba(251,146,60,0.08)" stroke="rgba(251,146,60,0.3)" stroke-width="1.5"/>
+      <text x="507" y="55" text-anchor="middle" fill="#fb923c" font-size="12" font-weight="700">Step 3</text>
+      <text x="507" y="73" text-anchor="middle" fill="#94a3b8" font-size="10">讲在线流程（2min）</text>
+      <text x="507" y="91" text-anchor="middle" fill="#94a3b8" font-size="9.5">意图识别→Query改写</text>
+      <text x="507" y="107" text-anchor="middle" fill="#94a3b8" font-size="9.5">→混合检索+RRF</text>
+      <text x="507" y="121" text-anchor="middle" fill="#94a3b8" font-size="9.5">→Cross-Encoder精排→LLM+引用</text>
+      <line x1="605" y1="75" x2="630" y2="75" stroke="#475569" stroke-width="1.5" marker-end="url(#arr5)"/>
+
+      <!-- Step 4 -->
+      <rect x="630" y="30" width="180" height="90" rx="10" fill="rgba(129,140,248,0.08)" stroke="rgba(129,140,248,0.3)" stroke-width="1.5"/>
+      <text x="720" y="55" text-anchor="middle" fill="#818cf8" font-size="12" font-weight="700">Step 4</text>
+      <text x="720" y="73" text-anchor="middle" fill="#94a3b8" font-size="10">讲关键联动（1min）</text>
+      <text x="720" y="91" text-anchor="middle" fill="#94a3b8" font-size="9.5">Chunk配合窗口</text>
+      <text x="720" y="107" text-anchor="middle" fill="#94a3b8" font-size="9.5">Query指导检索</text>
+      <text x="720" y="121" text-anchor="middle" fill="#94a3b8" font-size="9.5">生成反馈·三层缓存</text>
+
+      <!-- 底部：面试官追问 -->
+      <rect x="10" y="160" width="800" height="100" rx="10" fill="rgba(56,189,248,0.04)" stroke="rgba(56,189,248,0.15)" stroke-width="1"/>
+      <text x="415" y="185" text-anchor="middle" fill="#38bdf8" font-size="12" font-weight="700">面试官追问时：每个模块展开 10-15 分钟</text>
+      <rect x="42" y="200" width="165" height="44" rx="7" fill="rgba(56,189,248,0.08)" stroke="rgba(56,189,248,0.2)"/>
+      <text x="124" y="218" text-anchor="middle" fill="#38bdf8" font-size="10">离线解析追问</text>
+      <text x="124" y="234" text-anchor="middle" fill="#94a3b8" font-size="9.5">Chunk策略/MinerU/元数据</text>
+      <rect x="232" y="200" width="165" height="44" rx="7" fill="rgba(52,211,153,0.08)" stroke="rgba(52,211,153,0.2)"/>
+      <text x="314" y="218" text-anchor="middle" fill="#34d399" font-size="10">Query理解追问</text>
+      <text x="314" y="234" text-anchor="middle" fill="#94a3b8" font-size="9.5">意图识别/实体提取/改写</text>
+      <rect x="422" y="200" width="165" height="44" rx="7" fill="rgba(251,146,60,0.08)" stroke="rgba(251,146,60,0.2)"/>
+      <text x="504" y="218" text-anchor="middle" fill="#fb923c" font-size="10">在线召回追问</text>
+      <text x="504" y="234" text-anchor="middle" fill="#94a3b8" font-size="9.5">BM25/RRF/Rerank/阈值</text>
+      <rect x="612" y="200" width="165" height="44" rx="7" fill="rgba(129,140,248,0.08)" stroke="rgba(129,140,248,0.2)"/>
+      <text x="694" y="218" text-anchor="middle" fill="#818cf8" font-size="10">上下文生成追问</text>
+      <text x="694" y="234" text-anchor="middle" fill="#94a3b8" font-size="9.5">Prompt/幻觉/多轮/引用</text>
+    </svg>
+  </div>
+
+  <div class="interview-box">
+    <div class="ib-head">
+      <span style="font-size:1.3em">🎤</span>
+      <h3>Q：假设你从 0 搭建 RAG 问答系统，知识库 5000 份文档，支持多轮对话，怎么设计？</h3>
+    </div>
+    <div class="ib-body">
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(56,189,248,.15);color:var(--accent);">Step1 30s</div>
+        <div class="il-content">
+          <strong>先画全景图</strong>
+          <span>一个 RAG 系统包含四个核心模块：离线解析、Query 理解、在线召回、上下文生成。离线解析只需要执行一次，后面三个模块在每次用户查询时按顺序执行。</span>
+        </div>
+      </div>
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(52,211,153,.15);color:var(--accent3);">Step2 1min</div>
+        <div class="il-content">
+          <strong>讲离线流程</strong>
+          <span>首先是知识库构建。原始文档通过 MinerU 做版面分析和 OCR 提取结构化文本，然后基于文档层级结构做智能 Chunk 切分（300-500 token + 50 overlap），每个 Chunk 带上章节路径、内容类型、来源页码等元数据。最后用 BGE-M3 生成 Embedding 向量，存入 Milvus 向量库，同时建 BM25 倒排索引。</span>
+        </div>
+      </div>
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(251,146,60,.15);color:var(--accent4);">Step3 2min</div>
+        <div class="il-content">
+          <strong>讲在线流程</strong>
+          <span>用户 query 进来后，先经过 Query 理解模块做意图识别和实体提取，决定走检索还是走计算模块。走检索的话，对 query 做改写和扩写后，同时发起向量检索和 BM25 检索，用 RRF 融合结果，再用 Cross-Encoder 精排取 Top 5。最后把精排后的片段和 query 一起构建 Prompt，喂给 LLM 生成回答，并在 Prompt 中要求模型标注引用来源。</span>
+        </div>
+      </div>
+      <div class="interview-layer">
+        <div class="il-tag" style="background:rgba(129,140,248,.15);color:var(--accent2);">Step4 1min</div>
+        <div class="il-content">
+          <strong>讲关键联动</strong>
+          <span>几个关键的模块联动：Chunk 大小要配合 LLM 上下文窗口，不能孤立调参；Query 理解的输出直接指导检索策略，比如提取出时间实体就加时间过滤；如果 LLM 回答"不知道"，系统会自动触发二次检索（换策略，最多重试 2 次）。整个链路有三层缓存（Embedding/检索结果/答案）做加速，热门查询可以做到 50ms 响应。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="answer-block" style="margin-top:14px;">
+    <div class="ans-label">🎙 参考答案结构导图</div>
+    RAG 系统包含四个核心模块——<strong>离线解析</strong>（地基，只跑一次）→ <strong>Query 理解</strong>（调度员，在线第一步）→ <strong>在线召回</strong>（搜索引擎，并行多路）→ <strong>上下文生成</strong>（最终输出，面向用户）。<br><br>
+    离线：MinerU 解析 → 智能 Chunk（300-500 token + 50 overlap）+ 丰富元数据 → BGE-M3 Embedding → Milvus + BM25 双索引。<br><br>
+    在线：意图识别/实体提取/Query 改写 → 向量检索 + BM25 并行 → RRF 融合 → Cross-Encoder 精排 Top5 → 按相关度排序构建 Prompt → LLM 生成 + 引用标注。<br><br>
+    关键联动：Chunk 大小与 LLM 窗口联动；Query 理解输出指导过滤条件；LLM 回答"不知道"自动触发二次检索；三层缓存（Embedding/结果/答案）热门查询 50ms 响应。
+  </div>
+
+  <h4 style="margin:20px 0 10px;color:var(--text-heading);font-size:.95em;">⚡ 高频追问</h4>
+
+  <div class="acc-item">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>追问：为什么要用混合检索，向量检索不够吗？</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      向量检索善于语义匹配（查找语义相似但字面不同的内容），但对精确关键词匹配效果差（比如法条编号"第3.2条"、产品型号"QS-2024"这种专有名词）。BM25 善于精确关键词匹配，但理解不了语义。两者互补——混合检索用 RRF 融合两路结果，既保留语义理解能力，又不丢失关键词精确匹配。实验数据：纯向量召回率约 0.72，混合检索 0.89。
+    </div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>追问：多轮对话怎么处理？历史消息怎么利用？</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      多轮对话的核心挑战是：用户第二轮说"那它的费率呢"，"它"指代前一轮提到的产品，直接用"那它的费率呢"去检索会失败。<br><br>
+      解决方案：在 Query 理解模块做<strong>指代消解</strong>——把历史对话上下文 + 当前 query 一起送给 LLM，让 LLM 生成一个独立完整的 query（"XX产品的费率是多少"），再用这个完整 query 去检索。<br><br>
+      历史消息管理：不是把全部历史都塞进 Prompt，而是做<strong>滑动窗口</strong>（保留最近 N 轮）或<strong>历史摘要压缩</strong>（用 LLM 把历史压缩成摘要），避免超出上下文窗口。
+    </div>
+  </div>
+
+  <div class="acc-item">
+    <div class="acc-head" onclick="toggleAcc(this)">
+      <span>追问：你说热门查询 50ms 响应，但知识库更新怎么处理缓存失效？</span>
+      <span class="arrow">▾</span>
+    </div>
+    <div class="acc-body">
+      三层缓存都需要设置 TTL（过期时间）并配合主动失效策略：<br><br>
+      <strong>TTL 策略：</strong>答案缓存 TTL 最短（1-24h，内容最易过期）；检索结果缓存次之（1-7天）；Embedding 缓存最长（7-30天，向量基本不变）。<br><br>
+      <strong>主动失效：</strong>知识库发生更新时，主动 DEL 相关 key。可以按 doc_id 维护缓存 key 的映射，更新某文档时批量清除与之相关的缓存条目。<br><br>
+      <strong>版本号方案：</strong>在 key 中加入知识库版本号（如 <code>cache:v42:query_hash</code>），知识库更新时递增版本号，旧版本缓存自然失效，不需要逐条清除。
+    </div>
+  </div>
+</section>
+
+<!-- ===== 速查表 ===== -->
+<section class="section" id="s-cheatsheet">
+  <div class="sec-header">
+    <div class="ch-num" style="background:rgba(251,191,36,.15);color:#fbbf24">📋</div>
+    <div class="sec-titles">
+      <h2>速查表</h2>
+      <div class="sub">四大模块 · 六大联动 · 关键参数一览</div>
+    </div>
+  </div>
+
+  <div class="cheat-grid">
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(56,189,248,.2);">
+        <span>📂</span> 离线解析关键参数
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">解析工具</span><span class="cheat-val">MinerU</span></div>
+        <div class="cheat-row"><span class="cheat-param">Embedding 模型</span><span class="cheat-val">BGE-M3</span></div>
+        <div class="cheat-row"><span class="cheat-param">向量数据库</span><span class="cheat-val">Milvus</span></div>
+        <div class="cheat-row"><span class="cheat-param">Chunk 大小</span><span class="cheat-val">300-500 token</span></div>
+        <div class="cheat-row"><span class="cheat-param">Overlap 大小</span><span class="cheat-val">50 token</span></div>
+        <div class="cheat-row"><span class="cheat-param">关键元数据</span><span class="cheat-val">章节路径/时间/类型</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(52,211,153,.2);">
+        <span>🎛</span> 在线召回关键参数
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">检索策略</span><span class="cheat-val">向量 + BM25 并行</span></div>
+        <div class="cheat-row"><span class="cheat-param">融合算法</span><span class="cheat-val">RRF</span></div>
+        <div class="cheat-row"><span class="cheat-param">精排模型</span><span class="cheat-val">Cross-Encoder</span></div>
+        <div class="cheat-row"><span class="cheat-param">最终输入 LLM 数量</span><span class="cheat-val">Top 5</span></div>
+        <div class="cheat-row"><span class="cheat-param">上下文排序方式</span><span class="cheat-val">按相关度（非原文序）</span></div>
+        <div class="cheat-row"><span class="cheat-param">反馈式重试上限</span><span class="cheat-val">1-2 次</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(251,191,36,.2);">
+        <span>💾</span> 三层缓存策略
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">Embedding 缓存</span><span class="cheat-val">Redis，TTL 7-30d</span></div>
+        <div class="cheat-row"><span class="cheat-param">检索结果缓存</span><span class="cheat-val">Redis，TTL 1-7d</span></div>
+        <div class="cheat-row"><span class="cheat-param">答案缓存</span><span class="cheat-val">Redis，TTL 1-24h</span></div>
+        <div class="cheat-row"><span class="cheat-param">热门查询响应时间</span><span class="cheat-val">&lt;50ms</span></div>
+        <div class="cheat-row"><span class="cheat-param">失效策略</span><span class="cheat-val">TTL + 版本号</span></div>
+      </div>
+    </div>
+
+    <div class="cheat-card">
+      <div class="cheat-head" style="border-color:rgba(248,113,113,.2);">
+        <span>🔗</span> 六大联动关键词
+      </div>
+      <div class="cheat-body">
+        <div class="cheat-row"><span class="cheat-param">联动1</span><span class="cheat-val">Chunk 配合 LLM 窗口</span></div>
+        <div class="cheat-row"><span class="cheat-param">联动2</span><span class="cheat-val">意图/实体→检索策略</span></div>
+        <div class="cheat-row"><span class="cheat-param">联动3</span><span class="cheat-val">Lost in Middle，Top5</span></div>
+        <div class="cheat-row"><span class="cheat-param">联动4</span><span class="cheat-val">反馈式检索重试</span></div>
+        <div class="cheat-row"><span class="cheat-param">联动5</span><span class="cheat-val">全链路埋点 + Badcase</span></div>
+        <div class="cheat-row"><span class="cheat-param">联动6</span><span class="cheat-val">三层缓存跨模块复用</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tip tip-success">
+    <span class="tip-icon">🎯</span>
+    <span><strong>面试官真正想考察的：</strong>你是只会优化某一个环节的"螺丝钉"，还是能站在全局视角做技术决策的"架构师"？——这也是为什么先背四个模块，再理解六个联动，最后掌握面试四步法，缺一不可。</span>
+  </div>
+
+  <div style="margin-top:16px;text-align:center;font-size:.8em;color:var(--text-muted);">
+    来源：<a href="https://mp.weixin.qq.com/s/vT1HltCf9K5fn_i_lD2elA" target="_blank">公众号「吴师兄学大模型」</a> · RAG 系列总纲 · 知识全览系列整理
+  </div>
+</section>
+
+</main>
+</div>
+
+<script>
+function setTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  document.querySelectorAll('.theme-btn').forEach(b=>b.classList.remove('active'));
+  event.target.classList.add('active');
+}
+function scrollTo(id){
+  document.getElementById(id)?.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function toggleAcc(head){
+  head.parentElement.classList.toggle('open');
+}
+
+const sections = document.querySelectorAll('.section[id]');
+const sidebarItems = document.querySelectorAll('.sidebar-item');
+const navBtns = document.querySelectorAll('.nav-btn');
+
+function updateActive(){
+  let cur = '';
+  sections.forEach(s=>{
+    if(window.scrollY >= s.offsetTop - 120) cur = s.id;
+  });
+  sidebarItems.forEach(item=>{
+    const fn = item.getAttribute('onclick')||'';
+    const match = fn.match(/'([^']+)'/);
+    if(match) item.classList.toggle('active', match[1]===cur);
+  });
+  navBtns.forEach(btn=>{
+    const fn = btn.getAttribute('onclick')||'';
+    const match = fn.match(/'([^']+)'/);
+    if(match) btn.classList.toggle('active', match[1]===cur);
+  });
+}
+window.addEventListener('scroll',updateActive,{passive:true});
+updateActive();
+</script>
+</body>
+</html>
